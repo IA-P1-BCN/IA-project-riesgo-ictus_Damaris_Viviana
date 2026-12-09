@@ -1,4 +1,8 @@
 from typing import Literal, NamedTuple, Sequence
+from pathlib import Path
+
+import joblib
+from sklearn.utils.validation import check_is_fitted
 
 import numpy as np
 from sklearn.compose import ColumnTransformer
@@ -7,7 +11,7 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, RobustScaler, StandardScaler
 
 from src.config import (
-    BINARY_NUM_COLS, BINARY_TEXT_COLS, FEATURE_COLS, NOMINAL_COLS, NUMERIC_COLS,
+    BINARY_NUM_COLS, BINARY_TEXT_COLS, FEATURE_COLS, NOMINAL_COLS, NUMERIC_COLS, PREPROCESSOR_PATH,
     RANDOM_STATE, TARGET, TEST_SIZE, VAL_SIZE,
 )
 
@@ -113,3 +117,23 @@ def build_preprocessor(
     )
     # Salida como DataFrame: nombres de columnas útiles para la importancia de variables
     return preprocessor.set_output(transform="pandas")
+
+
+def save_preprocessor(preprocessor: ColumnTransformer, path: Path = PREPROCESSOR_PATH) -> Path:
+    """Guarda un preprocesador YA AJUSTADO. Devuelve la ruta usada."""
+    # Guardar uno sin ajustar sería un bug silencioso en la API: se corta aquí
+    check_is_fitted(preprocessor)
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    joblib.dump(preprocessor, path)
+    return path
+
+
+def load_preprocessor(path: Path = PREPROCESSOR_PATH) -> ColumnTransformer:
+    """Carga el preprocesador ajustado (lo usarán train.py y la API)."""
+    path = Path(path)
+    if not path.exists():
+        raise FileNotFoundError(
+            f"No se encuentra el preprocesador en {path}. Ejecuta antes el entrenamiento."
+        )
+    return joblib.load(path)
