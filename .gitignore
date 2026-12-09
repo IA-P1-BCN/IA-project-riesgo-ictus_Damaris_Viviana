@@ -1,0 +1,45 @@
+# --- OS files ---
+# macOS
+.DS_Store
+# Windows
+Thumbs.db
+
+# --- IDEs ---
+# PyCharm / IntelliJ
+.idea/
+# VS Code
+.vscode/
+
+# --- Environments & secrets ---
+.venv/
+venv/
+env/
+# Real keys stay local; .env.example is committed
+.env
+.streamlit/secrets.toml
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# --- Jupyter ---
+.ipynb_checkpoints/
+
+# --- Tests ---
+.pytest_cache/
+.coverage
+htmlcov/
+
+# --- Data (downloaded from Google Drive, not versioned) ---
+data/*
+!data/.gitkeep
+
+# --- MLflow & experiments ---
+mlruns/
+mlartifacts/
+# Local SQLite files (MLflow, Optuna, predictions DB)
+*.db
+
+# --- Intermediate models (final model IS committed) ---
+modelos/checkpoints/
