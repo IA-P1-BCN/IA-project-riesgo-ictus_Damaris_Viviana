@@ -23,3 +23,13 @@ FEATURE_COLS = NUMERIC_COLS + BINARY_NUM_COLS + BINARY_TEXT_COLS + NOMINAL_COLS
 # --- Artefactos ---
 MODELS_DIR = PROJECT_ROOT / "modelos"
 PREPROCESSOR_PATH = MODELS_DIR / "preprocessor.joblib"
+
+# --- MLflow ---
+# Backend en SQLite dentro del repo (ignorado por *.db en .gitignore).
+# Ruta absoluta: funciona igual lanzando desde la raíz o desde notebooks/
+MLFLOW_TRACKING_URI = f"sqlite:///{PROJECT_ROOT / 'mlflow.db'}"
+MLFLOW_ARTIFACTS_DIR = PROJECT_ROOT / "mlartifacts"  # ya ignorado en .gitignore
+MLFLOW_EXPERIMENT_NAME = "stroke-classification"
+
+# Umbral de decisión por defecto; se ajustará en val para el desbalance (#8)
+DEFAULT_THRESHOLD = 0.5
