@@ -1,5 +1,5 @@
 # --- Datos y análisis ---
-pandas>=2.2
+pandas>=3.0
 numpy>=1.26
 
 # --- Visualización (EDA) ---
