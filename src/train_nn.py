@@ -11,6 +11,7 @@ import mlflow
 import numpy as np
 import pandas as pd
 from dataclasses import asdict
+import matplotlib.pyplot as plt
 from mlflow.models import infer_signature
 from sklearn.utils.class_weight import compute_class_weight
 
@@ -24,6 +25,8 @@ from src.tracking import log_evaluation, log_preprocessor, setup_mlflow
 # Provisional hasta que Vivi confirme su configuración.
 SCALER: ScalerName = "standard"
 LOG_COLS: tuple[str, ...] = ()
+# Métricas de Keras que se dibujan en las curvas de aprendizaje (train frente a val).
+CURVE_METRICS: tuple[str, ...] = ("loss", "pr_auc")
 
 
 def to_model_input(X: pd.DataFrame) -> np.ndarray:
@@ -70,6 +73,27 @@ def log_training_history(history: keras.callbacks.History) -> None:
             {f"epoch_{name}": float(value) for name, value in zip(history.history, values)},
             step=epoch,
         )
+
+
+def log_learning_curves(history: keras.callbacks.History, best: int) -> None:
+    """Figura de train frente a val por época, registrada como artefacto.
+
+    Sirve para ver de un vistazo si hay sobreajuste (train mejora y val
+    empeora) y dónde cortó el early stopping.
+    """
+    fig, axes = plt.subplots(1, len(CURVE_METRICS), figsize=(5 * len(CURVE_METRICS), 4))
+    epochs = range(1, len(history.history["loss"]) + 1)
+
+    for ax, metric in zip(axes, CURVE_METRICS):
+        ax.plot(epochs, history.history[metric], label="train")
+        ax.plot(epochs, history.history[f"val_{metric}"], label="val")
+        ax.axvline(best, linestyle="--", color="grey", label=f"best epoch ({best})")
+        ax.set(title=metric, xlabel="epoch")
+        ax.legend()
+
+    fig.tight_layout()
+    mlflow.log_figure(fig, "learning_curves.png")
+    plt.close(fig)
 
 
 def train_model(
@@ -123,7 +147,9 @@ def main(config: NNConfig = NNConfig()) -> None:
 
         log_training_history(history)
         epochs_run = len(history.history["loss"])
-        mlflow.log_params({"epochs_run": epochs_run, "best_epoch": best_epoch(history, config)})
+        best = best_epoch(history, config)
+        mlflow.log_params({"epochs_run": epochs_run, "best_epoch": best})
+        log_learning_curves(history, best)
 
         y_val_proba = model.predict(X_val, verbose=0).ravel()
         metrics = log_evaluation("val", y_val, y_val_proba, DEFAULT_THRESHOLD)
@@ -134,7 +160,7 @@ def main(config: NNConfig = NNConfig()) -> None:
         signature = infer_signature(X_train[:5], model.predict(X_train[:5], verbose=0))
         mlflow.keras.log_model(model, name="model", signature=signature)
 
-    print(f"\nÉpocas ejecutadas: {epochs_run} | mejor época: {best_epoch(history, config)}")
+    print(f"\nÉpocas ejecutadas: {epochs_run} | mejor época: {best}")
     print(f"Métricas en val (umbral {DEFAULT_THRESHOLD}):")
     for name, value in metrics.items():
         print(f"  {name:<10} {value:.3f}")
