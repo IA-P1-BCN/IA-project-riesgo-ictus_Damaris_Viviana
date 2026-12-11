@@ -1,0 +1,170 @@
+"""Entrenamiento de la red neuronal densa (issue #7).
+
+Uso, desde la raíz del repo:
+    python -m src.train_nn
+
+Se evalúa SOLO en validación. El test se reserva para el modelo final (#13).
+"""
+
+import keras
+import mlflow
+import numpy as np
+import pandas as pd
+from dataclasses import asdict
+import matplotlib.pyplot as plt
+from mlflow.models import infer_signature
+from sklearn.utils.class_weight import compute_class_weight
+
+from src.config import DEFAULT_THRESHOLD, RANDOM_STATE
+from src.data import load_raw_data
+from src.model_nn import NNConfig, build_callbacks, build_dense_model
+from src.preprocesado import ScalerName, build_preprocessor, split_data
+from src.tracking import log_evaluation, log_preprocessor, setup_mlflow
+
+# Mismo preprocesado que el baseline, para comparar los modelos en igualdad.
+# Provisional hasta que Vivi confirme su configuración.
+SCALER: ScalerName = "standard"
+LOG_COLS: tuple[str, ...] = ()
+# Métricas de Keras que se dibujan en las curvas de aprendizaje (train frente a val).
+CURVE_METRICS: tuple[str, ...] = ("loss", "pr_auc")
+
+
+def to_model_input(X: pd.DataFrame) -> np.ndarray:
+    """DataFrame del preprocesador → array float32, el tipo que espera Keras."""
+    return X.to_numpy(dtype="float32")
+
+
+def balanced_class_weights(y: pd.Series) -> dict[int, float]:
+    """Pesos inversamente proporcionales a la frecuencia de cada clase.
+
+    Es el mismo criterio que class_weight="balanced" en scikit-learn, así que es
+    comparable con el baseline. Con un ~5 % de positivos sale aprox. {0: 0.53, 1: 10}:
+    fallar un ictus penaliza unas 19 veces más que fallar un negativo.
+    """
+    classes = np.unique(y)
+    weights = compute_class_weight("balanced", classes=classes, y=y)
+    # Claves int y valores float nativos: Keras (y luego MLflow) los aceptan sin problemas.
+    return {int(c): float(w) for c, w in zip(classes, weights)}
+
+
+def best_epoch(history: keras.callbacks.History, config: NNConfig) -> int:
+    """Época (contando desde 1) con el mejor valor de la métrica vigilada.
+
+    Coincide con los pesos que restaura restore_best_weights=True.
+    """
+    values = history.history[config.monitor]
+    best_index = np.argmax(values) if config.monitor_mode == "max" else np.argmin(values)
+    return int(best_index) + 1
+
+
+def run_name(config: NNConfig) -> str:
+    """Nombre legible del run en la UI, p. ej. 'dense-nn-16-8'."""
+    return "dense-nn-" + "-".join(map(str, config.hidden_units))
+
+
+def log_training_history(history: keras.callbacks.History) -> None:
+    """Registra las curvas de entrenamiento, una métrica por época (step).
+
+    El prefijo epoch_ evita chocar con las métricas finales de log_evaluation
+    (Keras también llama val_recall o val_pr_auc a las suyas).
+    """
+    for epoch, values in enumerate(zip(*history.history.values()), start=1):
+        mlflow.log_metrics(
+            {f"epoch_{name}": float(value) for name, value in zip(history.history, values)},
+            step=epoch,
+        )
+
+
+def log_learning_curves(history: keras.callbacks.History, best: int) -> None:
+    """Figura de train frente a val por época, registrada como artefacto.
+
+    Sirve para ver de un vistazo si hay sobreajuste (train mejora y val
+    empeora) y dónde cortó el early stopping.
+    """
+    fig, axes = plt.subplots(1, len(CURVE_METRICS), figsize=(5 * len(CURVE_METRICS), 4))
+    epochs = range(1, len(history.history["loss"]) + 1)
+
+    for ax, metric in zip(axes, CURVE_METRICS):
+        ax.plot(epochs, history.history[metric], label="train")
+        ax.plot(epochs, history.history[f"val_{metric}"], label="val")
+        ax.axvline(best, linestyle="--", color="grey", label=f"best epoch ({best})")
+        ax.set(title=metric, xlabel="epoch")
+        ax.legend()
+
+    fig.tight_layout()
+    mlflow.log_figure(fig, "learning_curves.png")
+    plt.close(fig)
+
+
+def train_model(
+        X_train: np.ndarray,
+        y_train: np.ndarray,
+        X_val: np.ndarray,
+        y_val: np.ndarray,
+        class_weight: dict[int, float],
+        config: NNConfig = NNConfig(),
+) -> tuple[keras.Model, keras.callbacks.History]:
+    """Construye y entrena la red. Val se usa solo para el early stopping."""
+    model = build_dense_model(n_features=X_train.shape[1], config=config)
+    history = model.fit(
+        X_train, y_train,
+        validation_data=(X_val, y_val),
+        epochs=config.max_epochs,
+        batch_size=config.batch_size,
+        class_weight=class_weight,
+        callbacks=build_callbacks(config),
+        verbose=2,  # una línea por época, sin barra de progreso
+    )
+    return model, history
+
+
+def main(config: NNConfig = NNConfig()) -> None:
+    keras.utils.set_random_seed(RANDOM_STATE)
+    setup_mlflow()
+
+    splits = split_data(load_raw_data())
+
+    preprocessor = build_preprocessor(scaler=SCALER, log_cols=LOG_COLS)
+    X_train = to_model_input(preprocessor.fit_transform(splits.X_train))
+    X_val = to_model_input(preprocessor.transform(splits.X_val))
+    y_train = splits.y_train.to_numpy(dtype="float32")
+    y_val = splits.y_val.to_numpy(dtype="float32")
+
+    class_weight = balanced_class_weights(splits.y_train)
+
+    # El entrenamiento va DENTRO del run: si algo falla, el run queda
+    # marcado como FAILED en la UI en vez de desaparecer.
+    with mlflow.start_run(run_name=run_name(config)):
+        mlflow.set_tags({"issue": "7", "model_type": "dense_nn"})
+        mlflow.log_params({
+            **asdict(config),  # todos los hiperparámetros sin listarlos a mano
+            "scaler": SCALER,
+            "log_cols": list(LOG_COLS),
+            **{f"class_weight_{cls}": round(w, 3) for cls, w in class_weight.items()},
+        })
+
+        model, history = train_model(X_train, y_train, X_val, y_val, class_weight, config)
+
+        log_training_history(history)
+        epochs_run = len(history.history["loss"])
+        best = best_epoch(history, config)
+        mlflow.log_params({"epochs_run": epochs_run, "best_epoch": best})
+        log_learning_curves(history, best)
+
+        y_val_proba = model.predict(X_val, verbose=0).ravel()
+        metrics = log_evaluation("val", y_val, y_val_proba, DEFAULT_THRESHOLD)
+
+        # Firma explícita: (-1, 16) float32 → (-1, 1) float32. El -1 es el tamaño
+        # de lote variable. No usamos input_example porque mlflow.keras 3.18.1
+        # falla al guardarlo (escribe el JSON antes de crear la carpeta del modelo).
+        signature = infer_signature(X_train[:5], model.predict(X_train[:5], verbose=0))
+        mlflow.keras.log_model(model, name="model", signature=signature)
+
+    print(f"\nÉpocas ejecutadas: {epochs_run} | mejor época: {best}")
+    print(f"Métricas en val (umbral {DEFAULT_THRESHOLD}):")
+    for name, value in metrics.items():
+        print(f"  {name:<10} {value:.3f}")
+
+
+if __name__ == "__main__":
+    main()

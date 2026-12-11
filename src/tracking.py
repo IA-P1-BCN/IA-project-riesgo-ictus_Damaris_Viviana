@@ -1,6 +1,12 @@
 import matplotlib.pyplot as plt
 import mlflow
+import tempfile
+from pathlib import Path
+
+from sklearn.compose import ColumnTransformer
 from sklearn.metrics import ConfusionMatrixDisplay
+
+from src.preprocesado import save_preprocessor
 
 from src.config import (
     DEFAULT_THRESHOLD, MLFLOW_ARTIFACTS_DIR, MLFLOW_EXPERIMENT_NAME, MLFLOW_TRACKING_URI,
@@ -26,14 +32,19 @@ def setup_mlflow(experiment_name: str = MLFLOW_EXPERIMENT_NAME) -> str:
     return experiment_id
 
 
+def _require_active_run(caller: str) -> None:
+    """Falla con un mensaje claro si se registra algo fuera de mlflow.start_run()."""
+    if mlflow.active_run() is None:
+        raise RuntimeError(f"{caller} debe llamarse dentro de mlflow.start_run().")
+
+
 def log_evaluation(split: str, y_true, y_proba, threshold: float = DEFAULT_THRESHOLD) -> dict[str, float]:
     """Registra métricas y matriz de confusión de un conjunto ("val" o "test").
 
     Debe llamarse dentro de `with mlflow.start_run():`.
     Las métricas llevan prefijo (val_recall, test_recall) para compararlas en la UI.
     """
-    if mlflow.active_run() is None:
-        raise RuntimeError("log_evaluation debe llamarse dentro de mlflow.start_run().")
+    _require_active_run("log_evaluation")
 
     metrics = compute_metrics(y_true, y_proba, threshold)
     mlflow.log_metrics({f"{split}_{name}": value for name, value in metrics.items()})
@@ -48,3 +59,17 @@ def log_evaluation(split: str, y_true, y_proba, threshold: float = DEFAULT_THRES
     plt.close(fig)  # libera memoria en bucles de experimentos
 
     return metrics
+
+
+def log_preprocessor(preprocessor: ColumnTransformer, artifact_path: str = "preprocessor") -> None:
+    """Guarda el preprocesador AJUSTADO como artefacto del run activo.
+
+    Cada run guarda su propio preprocesador, así que los scripts no se pisan en
+    PREPROCESSOR_PATH. Reutiliza save_preprocessor (DRY), que además comprueba
+    que esté ajustado. El fichero temporal se borra al salir del with; MLflow ya
+    lo ha copiado a mlartifacts/.
+    """
+    _require_active_run("log_preprocessor")
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        path = save_preprocessor(preprocessor, Path(tmp_dir) / "preprocessor.joblib")
+        mlflow.log_artifact(str(path), artifact_path=artifact_path)
