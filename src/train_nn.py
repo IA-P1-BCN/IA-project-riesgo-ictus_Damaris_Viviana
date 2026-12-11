@@ -7,15 +7,18 @@ Se evalúa SOLO en validación. El test se reserva para el modelo final (#13).
 """
 
 import keras
+import mlflow
 import numpy as np
 import pandas as pd
+from dataclasses import asdict
+from mlflow.models import infer_signature
 from sklearn.utils.class_weight import compute_class_weight
 
 from src.config import DEFAULT_THRESHOLD, RANDOM_STATE
 from src.data import load_raw_data
-from src.evaluation import compute_metrics
 from src.model_nn import NNConfig, build_callbacks, build_dense_model
 from src.preprocesado import ScalerName, build_preprocessor, split_data
+from src.tracking import log_evaluation, log_preprocessor, setup_mlflow
 
 # Mismo preprocesado que el baseline, para comparar los modelos en igualdad.
 # Provisional hasta que Vivi confirme su configuración.
@@ -51,6 +54,24 @@ def best_epoch(history: keras.callbacks.History, config: NNConfig) -> int:
     return int(best_index) + 1
 
 
+def run_name(config: NNConfig) -> str:
+    """Nombre legible del run en la UI, p. ej. 'dense-nn-16-8'."""
+    return "dense-nn-" + "-".join(map(str, config.hidden_units))
+
+
+def log_training_history(history: keras.callbacks.History) -> None:
+    """Registra las curvas de entrenamiento, una métrica por época (step).
+
+    El prefijo epoch_ evita chocar con las métricas finales de log_evaluation
+    (Keras también llama val_recall o val_pr_auc a las suyas).
+    """
+    for epoch, values in enumerate(zip(*history.history.values()), start=1):
+        mlflow.log_metrics(
+            {f"epoch_{name}": float(value) for name, value in zip(history.history, values)},
+            step=epoch,
+        )
+
+
 def train_model(
         X_train: np.ndarray,
         y_train: np.ndarray,
@@ -74,12 +95,11 @@ def train_model(
 
 
 def main(config: NNConfig = NNConfig()) -> None:
-    # Semilla antes de crear cualquier cosa aleatoria (pesos, dropout, shuffle).
     keras.utils.set_random_seed(RANDOM_STATE)
+    setup_mlflow()
 
     splits = split_data(load_raw_data())
 
-    # fit SOLO con train; val solo se transforma (sin fuga de datos).
     preprocessor = build_preprocessor(scaler=SCALER, log_cols=LOG_COLS)
     X_train = to_model_input(preprocessor.fit_transform(splits.X_train))
     X_val = to_model_input(preprocessor.transform(splits.X_val))
@@ -87,14 +107,34 @@ def main(config: NNConfig = NNConfig()) -> None:
     y_val = splits.y_val.to_numpy(dtype="float32")
 
     class_weight = balanced_class_weights(splits.y_train)
-    model, history = train_model(X_train, y_train, X_val, y_val, class_weight, config)
 
-    # predict devuelve (n, 1); sklearn espera (n,), de ahí el ravel().
-    y_val_proba = model.predict(X_val, verbose=0).ravel()
-    metrics = compute_metrics(y_val, y_val_proba, DEFAULT_THRESHOLD)
+    # El entrenamiento va DENTRO del run: si algo falla, el run queda
+    # marcado como FAILED en la UI en vez de desaparecer.
+    with mlflow.start_run(run_name=run_name(config)):
+        mlflow.set_tags({"issue": "7", "model_type": "dense_nn"})
+        mlflow.log_params({
+            **asdict(config),  # todos los hiperparámetros sin listarlos a mano
+            "scaler": SCALER,
+            "log_cols": list(LOG_COLS),
+            **{f"class_weight_{cls}": round(w, 3) for cls, w in class_weight.items()},
+        })
 
-    print(f"\nClass weights: {class_weight}")
-    print(f"Épocas ejecutadas: {len(history.history['loss'])} | mejor época: {best_epoch(history, config)}")
+        model, history = train_model(X_train, y_train, X_val, y_val, class_weight, config)
+
+        log_training_history(history)
+        epochs_run = len(history.history["loss"])
+        mlflow.log_params({"epochs_run": epochs_run, "best_epoch": best_epoch(history, config)})
+
+        y_val_proba = model.predict(X_val, verbose=0).ravel()
+        metrics = log_evaluation("val", y_val, y_val_proba, DEFAULT_THRESHOLD)
+
+        # Firma explícita: (-1, 16) float32 → (-1, 1) float32. El -1 es el tamaño
+        # de lote variable. No usamos input_example porque mlflow.keras 3.18.1
+        # falla al guardarlo (escribe el JSON antes de crear la carpeta del modelo).
+        signature = infer_signature(X_train[:5], model.predict(X_train[:5], verbose=0))
+        mlflow.keras.log_model(model, name="model", signature=signature)
+
+    print(f"\nÉpocas ejecutadas: {epochs_run} | mejor época: {best_epoch(history, config)}")
     print(f"Métricas en val (umbral {DEFAULT_THRESHOLD}):")
     for name, value in metrics.items():
         print(f"  {name:<10} {value:.3f}")
@@ -102,4 +142,3 @@ def main(config: NNConfig = NNConfig()) -> None:
 
 if __name__ == "__main__":
     main()
-    
