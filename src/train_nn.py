@@ -1,17 +1,19 @@
-"""Entrenamiento de la red neuronal densa (issue #7).
+"""Entrenamiento de la red neuronal densa (issues #7 y #9).
 
 Uso, desde la raíz del repo:
     python -m src.train_nn
 
-Se evalúa SOLO en validación. El test se reserva para el modelo final (#13).
+Se evalúa en train y validación: train solo sirve para medir el gap de
+overfitting (#9). El test se reserva para el modelo final (#13).
 """
 
+from dataclasses import asdict
+
 import keras
+import matplotlib.pyplot as plt
 import mlflow
 import numpy as np
 import pandas as pd
-from dataclasses import asdict
-import matplotlib.pyplot as plt
 from mlflow.models import infer_signature
 from sklearn.utils.class_weight import compute_class_weight
 
@@ -19,7 +21,9 @@ from src.config import DEFAULT_THRESHOLD, RANDOM_STATE
 from src.data import load_raw_data
 from src.model_nn import NNConfig, build_callbacks, build_dense_model
 from src.preprocesado import ScalerName, build_preprocessor, split_data
-from src.tracking import log_evaluation, log_preprocessor, setup_mlflow
+from src.tracking import (
+    log_evaluation, log_overfitting_gap, log_preprocessor, setup_mlflow,
+)
 
 # Mismo preprocesado que el baseline, para comparar los modelos en igualdad.
 # Provisional hasta que Vivi confirme su configuración.
@@ -57,9 +61,29 @@ def best_epoch(history: keras.callbacks.History, config: NNConfig) -> int:
     return int(best_index) + 1
 
 
+def evaluated_epoch(history: keras.callbacks.History, config: NNConfig) -> int:
+    """Época cuyos pesos tiene el modelo al terminar, que son los que se evalúan.
+
+    Con early stopping, restore_best_weights recupera la mejor época. Sin él
+    (run de referencia de la #9), el modelo se queda con la última.
+    """
+    if config.early_stopping:
+        return best_epoch(history, config)
+    return len(history.history["loss"])
+
+
 def run_name(config: NNConfig) -> str:
-    """Nombre legible del run en la UI, p. ej. 'dense-nn-16-8'."""
-    return "dense-nn-" + "-".join(map(str, config.hidden_units))
+    """Nombre legible del run en la UI.
+
+    Ejemplos: 'dense-nn-16-8_do0.3', 'dense-nn-16-8_do0_l2-0.001_no-es'.
+    :g quita ceros sobrantes (0.30 → 0.3, 0.0 → 0).
+    """
+    parts = ["dense-nn-" + "-".join(map(str, config.hidden_units)), f"do{config.dropout_rate:g}"]
+    if config.l2 > 0:
+        parts.append(f"l2-{config.l2:g}")
+    if not config.early_stopping:
+        parts.append("no-es")
+    return "_".join(parts)
 
 
 def log_training_history(history: keras.callbacks.History) -> None:
@@ -75,11 +99,16 @@ def log_training_history(history: keras.callbacks.History) -> None:
         )
 
 
-def log_learning_curves(history: keras.callbacks.History, best: int) -> None:
+def log_learning_curves(history: keras.callbacks.History, best: int, evaluated: int) -> None:
     """Figura de train frente a val por época, registrada como artefacto.
 
     Sirve para ver de un vistazo si hay sobreajuste (train mejora y val
-    empeora) y dónde cortó el early stopping.
+    empeora). Marca la mejor época según val y, si no coincide, la época
+    cuyos pesos se evalúan (solo pasa sin early stopping).
+
+    Ojo al leer la loss: la de train está ponderada por class_weight y la de
+    val no, así que la distancia entre las dos curvas no es todo sobreajuste.
+    El gap real se mide con log_overfitting_gap().
     """
     fig, axes = plt.subplots(1, len(CURVE_METRICS), figsize=(5 * len(CURVE_METRICS), 4))
     epochs = range(1, len(history.history["loss"]) + 1)
@@ -87,7 +116,10 @@ def log_learning_curves(history: keras.callbacks.History, best: int) -> None:
     for ax, metric in zip(axes, CURVE_METRICS):
         ax.plot(epochs, history.history[metric], label="train")
         ax.plot(epochs, history.history[f"val_{metric}"], label="val")
-        ax.axvline(best, linestyle="--", color="grey", label=f"best epoch ({best})")
+        ax.axvline(best, linestyle="--", color="grey", label=f"best val epoch ({best})")
+        if evaluated != best:
+            ax.axvline(evaluated, linestyle=":", color="red",
+                       label=f"evaluated weights ({evaluated})")
         ax.set(title=metric, xlabel="epoch")
         ax.legend()
 
@@ -118,7 +150,23 @@ def train_model(
     return model, history
 
 
-def main(config: NNConfig = NNConfig()) -> None:
+def main(
+        config: NNConfig = NNConfig(),
+        extra_tags: dict[str, str] | None = None,
+) -> dict[str, float]:
+    """Entrena, evalúa en train y val, y registra todo en un run de MLflow.
+
+    Args:
+        config: hiperparámetros del run.
+        extra_tags: tags que se añaden o sustituyen a los de por defecto,
+            p. ej. {"issue": "9"} desde el runner de experimentos.
+            None y no {} como valor por defecto: un dict es mutable.
+
+    Returns:
+        Dict plano con val_*, gap_* y evaluated_epoch, listo para una tabla.
+    """
+    # Semilla al principio de cada run: en un bucle de experimentos, todas las
+    # configs parten de la misma inicialización y se comparan en igualdad.
     keras.utils.set_random_seed(RANDOM_STATE)
     setup_mlflow()
 
@@ -135,7 +183,7 @@ def main(config: NNConfig = NNConfig()) -> None:
     # El entrenamiento va DENTRO del run: si algo falla, el run queda
     # marcado como FAILED en la UI en vez de desaparecer.
     with mlflow.start_run(run_name=run_name(config)):
-        mlflow.set_tags({"issue": "7", "model_type": "dense_nn"})
+        mlflow.set_tags({"issue": "7", "model_type": "dense_nn", **(extra_tags or {})})
         mlflow.log_params({
             **asdict(config),  # todos los hiperparámetros sin listarlos a mano
             "scaler": SCALER,
@@ -148,11 +196,20 @@ def main(config: NNConfig = NNConfig()) -> None:
         log_training_history(history)
         epochs_run = len(history.history["loss"])
         best = best_epoch(history, config)
-        mlflow.log_params({"epochs_run": epochs_run, "best_epoch": best})
-        log_learning_curves(history, best)
+        evaluated = evaluated_epoch(history, config)
+        mlflow.log_params({
+            "epochs_run": epochs_run, "best_epoch": best, "evaluated_epoch": evaluated,
+        })
+        log_learning_curves(history, best, evaluated)
 
+        # model.predict() apaga el dropout: así train y val se miden igual.
+        # Las métricas de train del historial de Keras NO sirven para el gap
+        # (se calculan con dropout activo y con los pesos cambiando).
+        y_train_proba = model.predict(X_train, verbose=0).ravel()
         y_val_proba = model.predict(X_val, verbose=0).ravel()
-        metrics = log_evaluation("val", y_val, y_val_proba, DEFAULT_THRESHOLD)
+        train_metrics = log_evaluation("train", y_train, y_train_proba, DEFAULT_THRESHOLD)
+        val_metrics = log_evaluation("val", y_val, y_val_proba, DEFAULT_THRESHOLD)
+        gap = log_overfitting_gap(train_metrics, val_metrics)
 
         # Firma explícita: (-1, 16) float32 → (-1, 1) float32. El -1 es el tamaño
         # de lote variable. No usamos input_example porque mlflow.keras 3.18.1
@@ -162,11 +219,18 @@ def main(config: NNConfig = NNConfig()) -> None:
         # Modelo y preprocesador viajan juntos: sin él, el run no se puede
         # reutilizar en la API (#14) ni reproducir.
         log_preprocessor(preprocessor)
-        
-    print(f"\nÉpocas ejecutadas: {epochs_run} | mejor época: {best}")
-    print(f"Métricas en val (umbral {DEFAULT_THRESHOLD}):")
-    for name, value in metrics.items():
-        print(f"  {name:<10} {value:.3f}")
+
+    print(f"\n{run_name(config)}")
+    print(f"Épocas: {epochs_run} | mejor en val: {best} | pesos evaluados: {evaluated}")
+    print(f"{'métrica':<10} {'train':>7} {'val':>7} {'gap':>7}  (umbral {DEFAULT_THRESHOLD})")
+    for name in val_metrics:
+        print(f"{name:<10} {train_metrics[name]:>7.3f} {val_metrics[name]:>7.3f} {gap[name]:>+7.3f}")
+
+    return {
+        **{f"val_{name}": value for name, value in val_metrics.items()},
+        **{f"gap_{name}": value for name, value in gap.items()},
+        "evaluated_epoch": evaluated,
+    }
 
 
 if __name__ == "__main__":
