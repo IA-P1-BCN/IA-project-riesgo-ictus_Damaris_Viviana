@@ -79,6 +79,45 @@ La respuesta incluye:
 `bmi` y `avg_glucose_level` son opcionales: si faltan, se imputan. Cualquier otro
 dato que falte o no sea válido devuelve un error 422 que indica el campo.
 
+## Ejecutar la API con Docker
+
+Construir la imagen:
+
+```bash
+docker build -t ictus-api .
+```
+
+Arrancar el contenedor:
+
+```bash
+docker run --rm -p 8000:8000 ictus-api
+```
+
+- Documentación interactiva: http://localhost:8000/docs
+- Estado de la API: http://localhost:8000/health
+
+Probar una predicción:
+
+```bash
+curl -X POST http://localhost:8000/predict \
+  -H "Content-Type: application/json" \
+  -d '{"gender": "Female", "age": 67, "hypertension": 0, "heart_disease": 1, "ever_married": "Yes", "work_type": "Private", "Residence_type": "Urban", "avg_glucose_level": 228.69, "bmi": 36.6, "smoking_status": "formerly smoked"}'
+```
+
+Respuesta de ejemplo (los valores dependen de la versión del modelo):
+
+```json
+{"probability": 0.694, "prediction": 1, "threshold": 0.49997, "model_version": "provisional-nn-do0.5"}
+```
+
+Para usar otro puerto interno, define `PORT`:
+
+```bash
+docker run --rm -e PORT=10000 -p 8000:10000 ictus-api
+```
+
+El modelo se copia en la imagen al construirla: si cambia `modelos/`, hay que repetir `docker build`.
+
 ### Publicar otro modelo
 
 Exporta a `modelos/` un run de tu MLflow local, con su preprocesador y su umbral
