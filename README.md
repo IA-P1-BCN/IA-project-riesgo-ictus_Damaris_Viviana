@@ -118,6 +118,14 @@ docker run --rm -e PORT=10000 -p 8000:10000 ictus-api
 
 El modelo se copia en la imagen al construirla: si cambia `modelos/`, hay que repetir `docker build`.
 
+## Demo en línea
+
+- API: https://riesgo-ictus-api.onrender.com
+- Documentación interactiva: https://riesgo-ictus-api.onrender.com/docs
+
+Está desplegada en el plan gratuito de Render, que se duerme tras 15 minutos
+sin uso: la primera petición puede tardar un minuto o más.
+
 ### Publicar otro modelo
 
 Exporta a `modelos/` un run de tu MLflow local, con su preprocesador y su umbral
