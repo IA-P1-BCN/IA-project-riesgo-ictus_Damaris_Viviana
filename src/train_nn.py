@@ -153,6 +153,7 @@ def train_model(
 def main(
         config: NNConfig = NNConfig(),
         extra_tags: dict[str, str] | None = None,
+        seed: int = RANDOM_STATE,
 ) -> dict[str, float]:
     """Entrena, evalúa en train y val, y registra todo en un run de MLflow.
 
@@ -161,13 +162,15 @@ def main(
         extra_tags: tags que se añaden o sustituyen a los de por defecto,
             p. ej. {"issue": "9"} desde el runner de experimentos.
             None y no {} como valor por defecto: un dict es mutable.
+        seed: semilla de Keras (inicialización de pesos, dropout, orden de
+        los lotes). El split NO cambia: usa RANDOM_STATE en preprocesado.py.
 
     Returns:
         Dict plano con val_*, gap_* y evaluated_epoch, listo para una tabla.
     """
     # Semilla al principio de cada run: en un bucle de experimentos, todas las
     # configs parten de la misma inicialización y se comparan en igualdad.
-    keras.utils.set_random_seed(RANDOM_STATE)
+    keras.utils.set_random_seed(seed)
     setup_mlflow()
 
     splits = split_data(load_raw_data())
@@ -188,6 +191,7 @@ def main(
             **asdict(config),  # todos los hiperparámetros sin listarlos a mano
             "scaler": SCALER,
             "log_cols": list(LOG_COLS),
+            "seed": seed,
             **{f"class_weight_{cls}": round(w, 3) for cls, w in class_weight.items()},
         })
 

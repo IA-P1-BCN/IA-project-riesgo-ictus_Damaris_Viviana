@@ -9,6 +9,8 @@ experiment=overfitting-control para filtrarlos en la UI.
 Todo se evalúa en validación; el test no se toca (#13).
 """
 
+import argparse
+
 import pandas as pd
 
 from src.model_nn import NNConfig
@@ -33,6 +35,13 @@ SUMMARY_COLS = [
 ]
 
 
+# Comprobación de robustez: la ganadora provisional frente a la referencia (#7).
+# Con ~37 positivos, una diferencia de PR-AUC con una sola semilla puede ser azar.
+SEED_CHECK = ("dropout 0.5", "dropout 0.3 (red #7)")
+SEEDS = (42, 1, 2)
+SEED_COLS = ["val_pr_auc", "val_roc_auc", "gap_pr_auc"]
+
+
 def run_all(configs: dict[str, NNConfig] = CONFIGS) -> pd.DataFrame:
     """Entrena y registra cada config. Devuelve una fila por config."""
     results = {
@@ -43,9 +52,38 @@ def run_all(configs: dict[str, NNConfig] = CONFIGS) -> pd.DataFrame:
     return pd.DataFrame.from_dict(results, orient="index")
 
 
+def run_seed_check(
+        labels: tuple[str, ...] = SEED_CHECK, seeds: tuple[int, ...] = SEEDS,
+) -> pd.DataFrame:
+    """Entrena cada config con varias semillas. Una fila por (config, semilla)."""
+    rows = []
+    for label in labels:
+        for seed in seeds:
+            result = train_and_log(
+                CONFIGS[label],
+                # Otro valor de experiment: estos runs se filtran aparte del grid.
+                extra_tags={**TAGS, "experiment": "overfitting-seeds", "variant": label},
+                seed=seed,
+            )
+            rows.append({"variant": label, "seed": seed, **result})
+    return pd.DataFrame(rows)
+
+
 def main() -> None:
-    summary = run_all()[SUMMARY_COLS].sort_values("val_pr_auc", ascending=False)
-    print("\nControl del overfitting (val, umbral 0.5), ordenado por PR-AUC:")
+    parser = argparse.ArgumentParser(description="Experimentos de overfitting (#9)")
+    parser.add_argument(
+        "--seeds", action="store_true",
+        help="Repite la ganadora y la referencia con varias semillas.",
+    )
+    args = parser.parse_args()
+
+    if args.seeds:
+        results = run_seed_check()
+        summary = results.groupby("variant")[SEED_COLS].agg(["mean", "std"])
+        print(f"\nRobustez con semillas {SEEDS} (val, media y desviación):")
+    else:
+        summary = run_all()[SUMMARY_COLS].sort_values("val_pr_auc", ascending=False)
+        print("\nControl del overfitting (val, umbral 0.5), ordenado por PR-AUC:")
     print(summary.round(3).to_string())
 
 
