@@ -157,6 +157,15 @@ La respuesta incluye:
 `bmi` y `avg_glucose_level` son opcionales: si faltan, se imputan. Cualquier otro
 dato que falte o no sea válido devuelve un error 422 que indica el campo.
 
+### Publicar otro modelo
+
+Exporta a `modelos/` un run de tu MLflow local, con su preprocesador y su umbral
+(necesita el dataset):
+
+```fish
+python -m src.export_model --run-id <id> --version <nombre>
+```
+
 ## Ejecutar la API con Docker
 
 Construir la imagen:
@@ -198,19 +207,22 @@ El modelo se copia en la imagen al construirla: si cambia `modelos/`, hay que re
 
 ## Demo en línea
 
-- API: https://riesgo-ictus-api.onrender.com
 - Documentación interactiva: https://riesgo-ictus-api.onrender.com/docs
 
 Está desplegada en el plan gratuito de Render, que se duerme tras 15 minutos
 sin uso: la primera petición puede tardar un minuto o más.
 
-### Publicar otro modelo
+## Limitaciones
 
-Exporta a `modelos/` un run de tu MLflow local, con su preprocesador y su umbral
-(necesita el dataset):
+- **Pocos positivos:** 248 en total y unos 37 en validación, así que las métricas
+  varían mucho según el split.
+- **Muchas falsas alarmas:** en los experimentos, la precisión ronda el 0.12.
+- **Pacientes jóvenes:** hay unos 8 casos de ictus en menores de 40 años, por lo
+  que sus predicciones son poco fiables.
+- **Dataset ya filtrado** respecto al original de Kaggle, sin información sobre
+  cómo se rellenaron los valores de `bmi` que faltaban.
 
-```fish
-python -m src.export_model --run-id <id> --version <nombre>
-```
+## Equipo
 
-> Proyecto educativo: no es un dispositivo médico ni sustituye un diagnóstico.
+- Damaris Castro ([@damcb1](https://github.com/damcb1))
+- Viviana Andrango ([@alvi103-png](https://github.com/alvi103-png))
