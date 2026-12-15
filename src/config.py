@@ -33,3 +33,7 @@ MLFLOW_EXPERIMENT_NAME = "stroke-classification"
 
 # Umbral de decisión por defecto; se ajustará en val para el desbalance (#8)
 DEFAULT_THRESHOLD = 0.5
+
+# Recall mínimo que exigimos al elegir el umbral (#8).
+# En cribado de ictus, un caso no detectado (FN) es mucho peor que una falsa alarma (FP).
+TARGET_RECALL = 0.80
