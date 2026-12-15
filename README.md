@@ -164,6 +164,10 @@ La respuesta incluye:
 `bmi` y `avg_glucose_level` son opcionales: si faltan, se imputan. Cualquier otro
 dato que falte o no sea válido devuelve un error 422 que indica el campo.
 
+## App web (Streamlit)
+
+_Pendiente: cómo lanzarla y captura de pantalla._
+
 ### Publicar otro modelo
 
 Exporta a `modelos/` un run de tu MLflow local, con su preprocesador y su umbral
