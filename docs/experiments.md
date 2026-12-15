@@ -85,3 +85,60 @@ el modelo final (#13).
 **Limitaciones**
 - Con ~37 positivos, cada ictus mueve el recall 2,7 puntos: las diferencias entre `none` y `class-weight` están dentro del ruido.
 - El umbral se elige y se mide en val, así que estas métricas son optimistas. Se confirmará en test con el modelo final (#13).
+
+## Control del overfitting (#9)
+
+Runs con tag `issue = 9`: el grid (`experiment = overfitting-control`, semilla 42)
+y la comprobación con semillas (`experiment = overfitting-seeds`).
+
+**Cómo se mide**
+- Gap = métrica en train − métrica en val. Train se evalúa con `model.predict()`
+  (dropout apagado), no con el historial de Keras.
+- Aviso de overfitting si el gap de ROC-AUC o PR-AUC supera 5 puntos (criterio
+  del enunciado). Recall, precision y F1 dependen del umbral y solo se informan.
+- La `loss` de train está ponderada por `class_weight` y la de val no: la
+  distancia entre las dos curvas de pérdida no es todo sobreajuste.
+
+**Grid de regularización** (val, umbral 0.5, semilla 42, ordenado por PR-AUC)
+
+| Variante | PR-AUC | ROC-AUC | Recall | Gap PR-AUC | Gap ROC-AUC | Época evaluada |
+|---|---|---|---|---|---|---|
+| Dropout 0.5 | 0.216 | 0.818 | 0.784 | 0.002 | 0.035 | 31 |
+| Dropout 0.3 + L2 (1e-3) | 0.189 | 0.824 | 0.811 | 0.037 | 0.029 | 22 |
+| Solo early stopping | 0.189 | 0.819 | 0.784 | 0.051 ⚠️ | 0.042 | 16 |
+| Dropout 0.3 (red #7) | 0.189 | 0.815 | 0.784 | 0.030 | 0.034 | 15 |
+| Red pequeña (8), dropout 0.3 | 0.172 | 0.822 | 0.784 | 0.086 ⚠️ | 0.042 | 65 |
+| Sin control (sin dropout ni early stopping) | 0.111 | 0.714 | 0.514 | 0.221 ⚠️ | 0.212 ⚠️ | 200 |
+
+**Robustez con 3 semillas** (42, 1, 2; media ± desviación; el split no cambia)
+
+| Variante | PR-AUC | ROC-AUC | Gap PR-AUC |
+|---|---|---|---|
+| Dropout 0.5 | 0.204 ± 0.011 | 0.816 ± 0.004 | 0.015 ± 0.012 |
+| Dropout 0.3 (red #7) | 0.199 ± 0.010 | 0.819 ± 0.003 | 0.042 ± 0.043 |
+
+**Antes y después**
+- **Sin control**, la red memoriza train: PR-AUC 0.33 en train frente a 0.11 en
+  val, y ROC-AUC 0.93 frente a 0.71 (gap de 21–22 puntos). En val solo detecta
+  la mitad de los ictus (recall 0.51).
+- **El early stopping es el control más efectivo**: por sí solo sube la PR-AUC en
+  val de 0.111 a 0.189 y reduce el gap a ~5 puntos.
+- **El dropout cierra el gap restante** sin perder rendimiento en val (gap de
+  PR-AUC del 3 % con 0.3 y prácticamente nulo con 0.5).
+- **La L2 no aporta una mejora clara** sobre el dropout 0.3.
+- **Con regularización, el límite es la señal de los datos, no el sobreajuste**:
+  la PR-AUC ronda 0.22 incluso en train. La mejora debe venir del preprocesado
+  (#12), del umbral (#8) o de las features, no de regularizar más.
+
+**Decisión**: dropout 0.5 con early stopping (nuevo valor por defecto de `NNConfig`).
+Con 3 semillas, su PR-AUC en val empata con la de dropout 0.3 (diferencia de
+0.005, menor que la desviación); gana por tener un gap menor y más estable. El
+0.216 de la semilla 42 era en parte azar.
+
+**Limitaciones**
+- Val se ha usado para el early stopping y para elegir la configuración: sus
+  métricas son algo optimistas. El gap definitivo es train − test, en la #13.
+- Con ~37 positivos en val, la PR-AUC es ruidosa (la red pequeña muestra un gap
+  de PR-AUC de 8,6 puntos con un gap de ROC-AUC normal; no se interpreta como
+  efecto de la capacidad).
+- 3 semillas dan una idea del ruido, no un intervalo de confianza.
