@@ -56,6 +56,17 @@ enfermedad cardíaca, tabaquismo, etc.) y el objetivo `stroke`. Hay 248 casos de
 ictus (4,98 %). Es una versión filtrada del
 [dataset de Kaggle](https://www.kaggle.com/datasets/fedesoriano/stroke-prediction-dataset).
 
+## Entrenar los modelos
+
+Necesita el dataset. Cada ejecución se registra en MLflow:
+
+```bash
+python -m src.train_baseline
+python -m src.train_imbalance
+python -m src.train_nn
+python -m src.run_overfitting
+```
+
 ## Seguimiento de experimentos (MLflow)
 
 Tracking local con backend SQLite (`mlflow.db`) y artefactos en `mlartifacts/` (ambos fuera de git).
@@ -106,15 +117,6 @@ Las diferencias entre modelos son pequeñas: cada ictus mueve el recall 2,7 punt
 y con 3 semillas la red con dropout 0.5 baja a 0.204 ± 0.011 de PR-AUC. Detalle en
 [`docs/experiments.md`](docs/experiments.md).
 
-Reproducir los experimentos (necesita el dataset):
-
-```bash
-python -m src.train_baseline
-python -m src.train_imbalance
-python -m src.train_nn
-python -m src.run_overfitting
-```
-
 ### Modelo final
 
 _Pendiente de la #13: modelo, umbral, métricas en test y gap train − test._
@@ -153,8 +155,8 @@ curl -X POST http://127.0.0.1:8000/predict \
 
 La respuesta incluye:
 
-- `probability`: salida del modelo entre 0 y 1. No está calibrada: sirve para
-  ordenar pacientes por riesgo, no como porcentaje real.
+- `probability`: salida del modelo entre 0 y 1. No está calibrada: indica cuánto se
+  parece el paciente a los casos de ictus, no un porcentaje real.
 - `prediction`: 1 si `probability` llega al umbral, 0 si no.
 - `threshold`: umbral de decisión, ajustado en validación para ese modelo.
 - `model_version`: modelo que ha respondido.
@@ -219,6 +221,8 @@ sin uso: la primera petición puede tardar un minuto o más.
 
 ## Limitaciones
 
+- **Clasifica, no predice el futuro:** indica si el perfil de un paciente se parece
+  al de quienes ya han tenido un ictus, no su riesgo de sufrir uno más adelante.
 - **Pocos positivos:** 248 en total y unos 37 en validación, así que las métricas
   varían mucho según el split.
 - **Muchas falsas alarmas:** en los experimentos, la precisión ronda el 0.12.
