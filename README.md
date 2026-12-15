@@ -1,7 +1,16 @@
 # Clasificación de ictus
 
-Proyecto del bootcamp IA School (Factoría F5): modelo de clasificación para detectar
-si un paciente ha tenido un ictus.
+Proyecto del bootcamp IA School (Factoría F5): modelo de clasificación que detecta
+si un paciente ha tenido un ictus a partir de datos clínicos y demográficos.
+
+**Demo:** https://riesgo-ictus-api.onrender.com/docs (la primera petición puede
+tardar un minuto o más)
+
+Solo el 5 % de los pacientes del dataset ha tenido un ictus. Un modelo que
+respondiera siempre «no» acertaría el 95 % de las veces sin detectar ningún caso,
+así que priorizamos el **recall** y la **PR-AUC**, no la accuracy.
+
+> Proyecto educativo: no es un dispositivo médico ni sustituye un diagnóstico.
 
 ## Datos
 
