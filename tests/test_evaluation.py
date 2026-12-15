@@ -3,7 +3,11 @@
 import pytest
 
 from src.config import OVERFITTING_GAP_WARNING
-from src.evaluation import compute_gap, compute_metrics, has_overfitting_warning
+from src.evaluation import (
+    compute_gap, compute_metrics, find_threshold_for_recall, has_overfitting_warning,
+)
+
+# --- Gap train − val (#9) ---
 
 # Valores inventados, con la forma que devuelve compute_metrics()
 TRAIN_METRICS = {"recall": 0.90, "precision": 0.20, "f1": 0.33, "roc_auc": 0.88, "pr_auc": 0.30}
@@ -49,4 +53,24 @@ def test_no_warning_when_only_threshold_metrics_have_gap():
     gap = {"recall": 0.30, "roc_auc": 0.01, "pr_auc": 0.02}
 
     assert not has_overfitting_warning(gap)
-    
+
+
+# --- Umbral por recall mínimo (#8) ---
+
+# 3 negativos y 2 positivos. Con umbral 0.4 se detectan los dos positivos
+# (recall 1, precisión 2/3); con 0.9 solo uno, pero sin falsas alarmas
+# (recall 0.5, precisión 1).
+Y_TRUE = [0, 0, 0, 1, 1]
+Y_PROBA = [0.1, 0.2, 0.6, 0.4, 0.9]
+
+
+@pytest.mark.parametrize(("min_recall", "expected"), [
+    (1.0, 0.4),  # el único umbral con recall 1 y la mejor precisión
+    (0.5, 0.9),  # con recall 0.5 basta: gana el umbral con precisión 1
+])
+def test_threshold_has_best_precision_among_those_reaching_recall(min_recall, expected):
+    threshold = find_threshold_for_recall(Y_TRUE, Y_PROBA, min_recall=min_recall)
+
+    assert threshold == pytest.approx(expected)
+    # Comprobación cruzada con compute_metrics: el umbral cumple lo prometido
+    assert compute_metrics(Y_TRUE, Y_PROBA, threshold)["recall"] >= min_recall
