@@ -1,0 +1,8 @@
+*
+!requirements-api.txt
+!api/
+!src/
+!modelos/
+**/__pycache__/
+**/*.pyc
+**/.DS_Store
