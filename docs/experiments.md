@@ -36,3 +36,23 @@ el modelo final (#13).
 **Limitaciones**
 - Con ~37 positivos, cada ictus mueve el recall 2,7 puntos.
 - Val se ha usado para el early stopping, así que estas métricas son algo optimistas.
+
+## Baseline: regresión logística (#6) — runs `logreg-none` y `logreg-balanced`
+
+**Configuración**
+- `LogisticRegression` (scikit-learn), `max_iter=1000`
+- Preprocesado: `StandardScaler`, sin log (igual que la red)
+- Dos variantes: sin compensar el desbalance y con `class_weight="balanced"`
+
+**Resultados en validación**
+
+| Variante | Recall | Precision | F1 | ROC-AUC | PR-AUC |
+|---|---|---|---|---|---|
+| `logreg-none` | 0.000 | 0.000 | 0.000 | 0.824 | 0.169 |
+| `logreg-balanced` | 0.730 | 0.127 | 0.216 | 0.821 | 0.163 |
+
+**Lectura**
+- Sin `class_weight` no predice ningún ictus con umbral 0.5, aunque ordena bien los casos (ROC-AUC 0.82): las probabilidades nunca llegan a 0.5. Confirma que hay que tratar el desbalance o ajustar el umbral (#8).
+- Con `balanced` detecta ~27 de 37 ictus, con muchas falsas alarmas (precisión 0.13).
+- Frente a la red (#7) los resultados son prácticamente equivalentes: la red tiene algo más de PR-AUC (0.189 frente a 0.163) y la regresión algo más de ROC-AUC. Con ~37 positivos, estas diferencias están dentro del ruido.
+- La regresión logística no usa validación para entrenar, así que sus métricas no son optimistas (la red sí la usa para el early stopping).
