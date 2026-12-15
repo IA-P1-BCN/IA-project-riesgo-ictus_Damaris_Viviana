@@ -37,3 +37,11 @@ DEFAULT_THRESHOLD = 0.5
 # Recall mínimo que exigimos al elegir el umbral (#8).
 # En cribado de ictus, un caso no detectado (FN) es mucho peor que una falsa alarma (FP).
 TARGET_RECALL = 0.80
+
+# --- Control del overfitting (#9) ---
+# Gap train − val a partir del cual se avisa: 0.05 = 5 puntos (criterio del enunciado).
+# Un aviso se explica en el informe; nunca se corrige mirando el test.
+OVERFITTING_GAP_WARNING = 0.05
+# Métricas que deciden el aviso: las de ranking no dependen del umbral de
+# decisión (que se ajusta aparte con find_threshold_for_recall, #8).
+GAP_METRICS = ("roc_auc", "pr_auc")

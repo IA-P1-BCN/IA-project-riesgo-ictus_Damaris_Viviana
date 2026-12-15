@@ -1,9 +1,14 @@
+from collections.abc import Mapping, Sequence
+
 import numpy as np
 from sklearn.metrics import (
-    average_precision_score, f1_score, precision_recall_curve, precision_score, recall_score, roc_auc_score,
+    average_precision_score, f1_score, precision_recall_curve, precision_score,
+    recall_score, roc_auc_score,
 )
 
-from src.config import DEFAULT_THRESHOLD, TARGET_RECALL
+from src.config import (
+    DEFAULT_THRESHOLD, GAP_METRICS, OVERFITTING_GAP_WARNING, TARGET_RECALL,
+)
 
 
 def predict_labels(y_proba, threshold: float = DEFAULT_THRESHOLD) -> np.ndarray:
@@ -46,3 +51,39 @@ def find_threshold_for_recall(y_true, y_proba, min_recall: float = TARGET_RECALL
 
     # Siempre hay al menos uno: con el umbral más bajo, el recall es 1
     return float(threshold[np.argmax(candidates)])
+
+
+def compute_gap(
+        train_metrics: Mapping[str, float], val_metrics: Mapping[str, float],
+) -> dict[str, float]:
+    """Diferencia train − val de cada métrica (en tanto por uno: 0.05 = 5 puntos).
+
+    Positivo: el modelo rinde mejor en train que en val, que es lo esperable.
+    Cuanto mayor, más memoriza el modelo en lugar de generalizar.
+
+    Los dos dicts deben salir de compute_metrics() con el mismo umbral, y las
+    probabilidades de train deben venir de model.predict() (dropout apagado),
+    no del historial de Keras (calculado con dropout activo).
+    """
+    # Falla pronto si se comparan cosas distintas, en lugar de dar un gap parcial.
+    if train_metrics.keys() != val_metrics.keys():
+        raise ValueError(
+            f"Las métricas no coinciden: train={sorted(train_metrics)}, "
+            f"val={sorted(val_metrics)}"
+        )
+    return {name: train_metrics[name] - val_metrics[name] for name in train_metrics}
+
+
+def has_overfitting_warning(
+        gap: Mapping[str, float],
+        metrics: Sequence[str] = GAP_METRICS,
+        threshold: float = OVERFITTING_GAP_WARNING,
+) -> bool:
+    """True si el gap de alguna de `metrics` supera el umbral de aviso.
+
+    Por defecto solo mira ROC-AUC y PR-AUC: recall, precision y f1 dependen
+    del umbral de decisión, así que un gap en ellas puede deberse al umbral y
+    no al sobreajuste. Los parámetros permiten cambiar el criterio sin tocar
+    la función (OCP).
+    """
+    return any(gap[name] > threshold for name in metrics)
