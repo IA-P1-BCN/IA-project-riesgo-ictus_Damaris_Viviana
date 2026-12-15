@@ -118,6 +118,9 @@ y la comprobación con semillas (`experiment = overfitting-seeds`).
 | Dropout 0.3 (red #7) | 0.199 ± 0.010 | 0.819 ± 0.003 | 0.042 ± 0.043 |
 
 **Antes y después**
+| Sin control (200 épocas) | Dropout 0.5 + early stopping |
+|---|---|
+| ![Sin control](figures/learning_curves_no_control.png) | ![Dropout 0.5](figures/learning_curves_dropout05.png) |
 - **Sin control**, la red memoriza train: PR-AUC 0.33 en train frente a 0.11 en
   val, y ROC-AUC 0.93 frente a 0.71 (gap de 21–22 puntos). En val solo detecta
   la mitad de los ictus (recall 0.51).
