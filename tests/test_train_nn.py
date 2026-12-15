@@ -8,9 +8,9 @@ from src.train_nn import evaluated_epoch, run_name
 
 
 @pytest.mark.parametrize(("config", "expected"), [
-    (NNConfig(), "dense-nn-16-8_do0.3"),
+    (NNConfig(), "dense-nn-16-8_do0.5"),
     (NNConfig(dropout_rate=0.0, l2=1e-3), "dense-nn-16-8_do0_l2-0.001"),
-    (NNConfig(hidden_units=(8,), early_stopping=False), "dense-nn-8_do0.3_no-es"),
+    (NNConfig(hidden_units=(8,), early_stopping=False), "dense-nn-8_do0.5_no-es"),
 ])
 def test_run_name_reflects_regularization(config, expected):
     assert run_name(config) == expected

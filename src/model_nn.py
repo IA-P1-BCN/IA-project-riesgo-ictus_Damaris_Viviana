@@ -22,7 +22,9 @@ class NNConfig:
     # Una tupla y no una lista: un dataclass no admite valores por defecto
     # mutables, y una tupla deja claro que la arquitectura es fija.
     hidden_units: tuple[int, ...] = (16, 8)
-    dropout_rate: float = 0.3
+    # 0.5 tras la #9: mismo rendimiento en val que 0.3 (PR-AUC 0.204 ± 0.011
+    # frente a 0.199 ± 0.010, 3 semillas) pero gap train−val menor y más estable.
+    dropout_rate: float = 0.5
     # Penalización L2 de los pesos de las capas ocultas (0 = sin L2). Empuja los
     # pesos hacia valores pequeños: la red no puede apoyarse mucho en una sola feature.
     l2: float = 0.0

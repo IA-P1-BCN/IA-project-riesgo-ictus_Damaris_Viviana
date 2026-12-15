@@ -18,13 +18,15 @@ from src.train_nn import main as train_and_log
 
 # Etiqueta legible → config. Cada una cambia una sola cosa respecto a otra,
 # para poder atribuir el efecto: sin control → +early stopping → +dropout → ...
+# El dropout va explícito en todas: si cambia el valor por defecto de NNConfig,
+# el grid de la #9 sigue siendo el mismo.
 CONFIGS: dict[str, NNConfig] = {
     "sin control": NNConfig(dropout_rate=0.0, early_stopping=False),
     "solo early stopping": NNConfig(dropout_rate=0.0),
-    "dropout 0.3 (red #7)": NNConfig(),
+    "dropout 0.3 (red #7)": NNConfig(dropout_rate=0.3),
     "dropout 0.5": NNConfig(dropout_rate=0.5),
-    "dropout 0.3 + L2": NNConfig(l2=1e-3),
-    "red pequeña (8)": NNConfig(hidden_units=(8,)),
+    "dropout 0.3 + L2": NNConfig(dropout_rate=0.3, l2=1e-3),
+    "red pequeña (8)": NNConfig(hidden_units=(8,), dropout_rate=0.3),
 }
 
 TAGS = {"issue": "9", "experiment": "overfitting-control"}
