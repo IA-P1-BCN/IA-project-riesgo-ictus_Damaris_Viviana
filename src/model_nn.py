@@ -23,6 +23,9 @@ class NNConfig:
     # mutables, y una tupla deja claro que la arquitectura es fija.
     hidden_units: tuple[int, ...] = (16, 8)
     dropout_rate: float = 0.3
+    # Penalización L2 de los pesos de las capas ocultas (0 = sin L2). Empuja los
+    # pesos hacia valores pequeños: la red no puede apoyarse mucho en una sola feature.
+    l2: float = 0.0
     learning_rate: float = 1e-3
     batch_size: int = 64
     max_epochs: int = 200
@@ -33,6 +36,16 @@ class NNConfig:
     monitor: str = "val_pr_auc"
     # Va junto a monitor: "max" para AUC, "min" si algún día se monitoriza una pérdida.
     monitor_mode: str = "max"
+    # False solo para el run de referencia "sin control" (#9): entrena las
+    # max_epochs completas y se queda con los pesos de la última época.
+    early_stopping: bool = True
+
+    def __post_init__(self) -> None:
+        """Valida al crear la config: un error aquí es más claro que dentro de Keras."""
+        if not 0 <= self.dropout_rate < 1:
+            raise ValueError(f"dropout_rate debe estar en [0, 1): {self.dropout_rate}")
+        if self.l2 < 0:
+            raise ValueError(f"l2 no puede ser negativo: {self.l2}")
 
 
 def build_metrics() -> list[keras.metrics.Metric]:
@@ -56,7 +69,8 @@ def build_metrics() -> list[keras.metrics.Metric]:
 def build_dense_model(n_features: int, config: NNConfig = NNConfig()) -> keras.Model:
     """Construye y compila una red densa con salida sigmoide.
 
-    Arquitectura: Input → [Dense(ReLU) → Dropout] × len(hidden_units) → Dense(1, sigmoid)
+    Arquitectura: Input → [Dense(ReLU, L2 opcional) → Dropout opcional] × len(hidden_units)
+                  → Dense(1, sigmoid)
 
     Args:
         n_features: número de columnas a la salida del preprocesador (16).
@@ -72,10 +86,18 @@ def build_dense_model(n_features: int, config: NNConfig = NNConfig()) -> keras.M
     model = keras.Sequential(name="dense_stroke_classifier")
     model.add(keras.Input(shape=(n_features,)))
 
+    # None = sin regularizar (es el valor por defecto de Dense).
+    regularizer = keras.regularizers.L2(config.l2) if config.l2 > 0 else None
+
     # Nombres explícitos: el summary() y los artefactos de MLflow se leen mejor.
     for i, units in enumerate(config.hidden_units, start=1):
-        model.add(keras.layers.Dense(units, activation="relu", name=f"hidden_{i}"))
-        model.add(keras.layers.Dropout(config.dropout_rate, name=f"dropout_{i}"))
+        model.add(keras.layers.Dense(
+            units, activation="relu", kernel_regularizer=regularizer, name=f"hidden_{i}",
+        ))
+        # Un Dropout(0) no hace nada: mejor no añadirlo, así el summary refleja
+        # la arquitectura real del run "sin dropout".
+        if config.dropout_rate > 0:
+            model.add(keras.layers.Dropout(config.dropout_rate, name=f"dropout_{i}"))
 
     # Una neurona con sigmoide: devuelve P(stroke = 1), que es lo que esperan
     # compute_metrics() y log_evaluation().
@@ -96,7 +118,10 @@ def build_callbacks(config: NNConfig) -> list[keras.callbacks.Callback]:
 
     restore_best_weights=True: al terminar, el modelo vuelve a los pesos de la
     mejor época según val, no a los de la última.
+    Con early_stopping=False devuelve una lista vacía (run de referencia #9).
     """
+    if not config.early_stopping:
+        return []
     return [
         keras.callbacks.EarlyStopping(
             monitor=config.monitor,
