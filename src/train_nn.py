@@ -19,7 +19,7 @@ from sklearn.utils.class_weight import compute_class_weight
 
 from src.config import DEFAULT_THRESHOLD, RANDOM_STATE
 from src.data import load_raw_data
-from src.model_nn import NNConfig, build_callbacks, build_dense_model
+from src.model_nn import NNConfig, build_callbacks, build_dense_model, to_model_input
 from src.preprocesado import ScalerName, build_preprocessor, split_data
 from src.tracking import (
     log_evaluation, log_overfitting_gap, log_preprocessor, setup_mlflow,
@@ -31,11 +31,6 @@ SCALER: ScalerName = "standard"
 LOG_COLS: tuple[str, ...] = ()
 # Métricas de Keras que se dibujan en las curvas de aprendizaje (train frente a val).
 CURVE_METRICS: tuple[str, ...] = ("loss", "pr_auc")
-
-
-def to_model_input(X: pd.DataFrame) -> np.ndarray:
-    """DataFrame del preprocesador → array float32, el tipo que espera Keras."""
-    return X.to_numpy(dtype="float32")
 
 
 def balanced_class_weights(y: pd.Series) -> dict[int, float]:
