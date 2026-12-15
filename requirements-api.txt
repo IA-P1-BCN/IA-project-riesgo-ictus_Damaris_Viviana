@@ -1,0 +1,14 @@
+# Dependencias de la API (sin entrenamiento).
+# scikit-learn debe ser la misma versión con la que se creó preprocessor.joblib.
+scikit-learn==1.9.1
+pandas==3.1.2
+numpy==2.5.5
+joblib==1.6.0
+keras==3.16.0
+fastapi==0.166.0
+uvicorn==0.56.0
+pydantic==2.14.4
+
+# amd64 (servidor): versión solo CPU, más ligera. arm64 (Mac con Docker): la normal.
+tensorflow-cpu==2.22.0 ; platform_machine == "x86_64"
+tensorflow==2.22.0 ; platform_machine != "x86_64"
