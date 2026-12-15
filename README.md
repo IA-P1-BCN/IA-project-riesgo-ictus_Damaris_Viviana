@@ -35,3 +35,57 @@ Lanzar la UI desde la raíz del repo y abrir http://127.0.0.1:5001:
 ```fish
 mlflow ui --backend-store-uri "sqlite:///$PWD/mlflow.db" --port 5001
 ```
+
+## API de predicción (FastAPI)
+
+Sirve el modelo publicado en `modelos/`, que sí está en git: no hace falta el
+dataset ni MLflow para usarla.
+
+Instalar dependencias y lanzarla desde la raíz del repo:
+
+```fish
+pip install -r requirements.txt
+uvicorn api.main:app --reload
+```
+
+Documentación interactiva, con un ejemplo ya relleno: http://127.0.0.1:8000/docs
+
+| Endpoint | Qué hace |
+|---|---|
+| `GET /health` | Indica que la API está en marcha y qué modelo usa |
+| `POST /predict` | Recibe los datos de un paciente y devuelve probabilidad y clase |
+
+Ejemplo:
+
+```fish
+curl -X POST http://127.0.0.1:8000/predict \
+    -H "Content-Type: application/json" \
+    -d '{
+        "age": 67, "avg_glucose_level": 228.69, "bmi": 36.6,
+        "hypertension": 0, "heart_disease": 1, "gender": "Male",
+        "ever_married": "Yes", "Residence_type": "Urban",
+        "work_type": "Private", "smoking_status": "formerly smoked"
+    }'
+```
+
+La respuesta incluye:
+
+- `probability`: salida del modelo entre 0 y 1. No está calibrada: sirve para
+  ordenar pacientes por riesgo, no como porcentaje real.
+- `prediction`: 1 si `probability` llega al umbral, 0 si no.
+- `threshold`: umbral de decisión, ajustado en validación para ese modelo.
+- `model_version`: modelo que ha respondido.
+
+`bmi` y `avg_glucose_level` son opcionales: si faltan, se imputan. Cualquier otro
+dato que falte o no sea válido devuelve un error 422 que indica el campo.
+
+### Publicar otro modelo
+
+Exporta a `modelos/` un run de tu MLflow local, con su preprocesador y su umbral
+(necesita el dataset):
+
+```fish
+python -m src.export_model --run-id <id> --version <nombre>
+```
+
+> Proyecto educativo: no es un dispositivo médico ni sustituye un diagnóstico.

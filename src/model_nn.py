@@ -7,6 +7,8 @@ entrenar y registrar en MLflow es trabajo de train_nn.py (responsabilidad única
 from dataclasses import dataclass
 
 import keras
+import numpy as np
+import pandas as pd
 
 
 @dataclass(frozen=True)
@@ -48,6 +50,11 @@ class NNConfig:
             raise ValueError(f"dropout_rate debe estar en [0, 1): {self.dropout_rate}")
         if self.l2 < 0:
             raise ValueError(f"l2 no puede ser negativo: {self.l2}")
+
+
+def to_model_input(X: pd.DataFrame) -> np.ndarray:
+    """DataFrame del preprocesador → array float32, el tipo que espera Keras."""
+    return X.to_numpy(dtype="float32")
 
 
 def build_metrics() -> list[keras.metrics.Metric]:
