@@ -12,6 +12,34 @@ así que priorizamos el **recall** y la **PR-AUC**, no la accuracy.
 
 > Proyecto educativo: no es un dispositivo médico ni sustituye un diagnóstico.
 
+## Instalación
+
+Probado con Python 3.14. Desde la raíz del repo:
+
+```bash
+python -m venv .venv
+source .venv/bin/activate        # en fish: source .venv/bin/activate.fish
+pip install -r requirements.txt
+```
+
+Ejecutar los tests:
+
+```bash
+python -m pytest
+```
+
+## Estructura
+
+```text
+api/         API con FastAPI
+data/        dataset (fuera de git)
+docs/        diccionario de datos y registro de experimentos
+modelos/     modelo publicado, preprocesador y umbral
+notebooks/   calidad de datos y EDA
+src/         preprocesado, entrenamiento, evaluación y exportación
+tests/       tests con pytest
+```
+
 ## Datos
 
 El dataset no se versiona (`data/` está en `.gitignore`).
