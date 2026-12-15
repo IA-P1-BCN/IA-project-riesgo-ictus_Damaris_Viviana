@@ -15,32 +15,7 @@ from src.config import FEATURE_COLS, PROJECT_ROOT
 from src.predictor import ModelMetadata, StrokePredictor, load_bundle, save_bundle
 from src.preprocesado import build_preprocessor
 
-N_PATIENTS = 80
-SEED = 42
 THRESHOLD = 0.4
-
-
-@pytest.fixture
-def patients() -> pd.DataFrame:
-    """Pacientes en bruto, con todas las categorías del dataset."""
-    rng = np.random.default_rng(SEED)
-    return pd.DataFrame({
-        "age": rng.uniform(1, 82, N_PATIENTS),
-        "avg_glucose_level": rng.uniform(55, 270, N_PATIENTS),
-        "bmi": rng.uniform(14, 48, N_PATIENTS),
-        "hypertension": rng.integers(0, 2, N_PATIENTS),
-        "heart_disease": rng.integers(0, 2, N_PATIENTS),
-        # np.resize repite los valores en ciclo: garantiza que salgan todos
-        "gender": np.resize(["Male", "Female"], N_PATIENTS),
-        "ever_married": np.resize(["Yes", "No"], N_PATIENTS),
-        "Residence_type": np.resize(["Urban", "Rural"], N_PATIENTS),
-        "work_type": np.resize(
-            ["Private", "Self-employed", "children", "Govt_job"], N_PATIENTS
-        ),
-        "smoking_status": np.resize(
-            ["never smoked", "formerly smoked", "smokes", "Unknown"], N_PATIENTS
-        ),
-    })
 
 
 def make_predictor(patients: pd.DataFrame, model_type: str) -> StrokePredictor:
@@ -72,7 +47,7 @@ def test_bundle_round_trip(patients, tmp_path, model_type):
 
     assert loaded.metadata == predictor.metadata
     y_proba = loaded.predict_proba(patients)
-    assert y_proba.shape == (N_PATIENTS,)
+    assert y_proba.shape == (len(patients),)
     np.testing.assert_allclose(y_proba, predictor.predict_proba(patients), rtol=1e-6)
 
 
