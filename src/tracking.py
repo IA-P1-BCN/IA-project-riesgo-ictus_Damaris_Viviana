@@ -11,8 +11,9 @@ from src.preprocesado import save_preprocessor
 from src.config import (
     DEFAULT_THRESHOLD, MLFLOW_ARTIFACTS_DIR, MLFLOW_EXPERIMENT_NAME, MLFLOW_TRACKING_URI,
 )
-from src.evaluation import compute_metrics, predict_labels
-
+from src.evaluation import (
+    compute_gap, compute_metrics, has_overfitting_warning, predict_labels,
+)
 
 def setup_mlflow(experiment_name: str = MLFLOW_EXPERIMENT_NAME) -> str:
     """Configura el tracking local y activa el experimento. Devuelve su id.
@@ -73,3 +74,23 @@ def log_preprocessor(preprocessor: ColumnTransformer, artifact_path: str = "prep
     with tempfile.TemporaryDirectory() as tmp_dir:
         path = save_preprocessor(preprocessor, Path(tmp_dir) / "preprocessor.joblib")
         mlflow.log_artifact(str(path), artifact_path=artifact_path)
+
+
+def log_overfitting_gap(
+        train_metrics: dict[str, float], val_metrics: dict[str, float],
+) -> dict[str, float]:
+    """Registra el gap train − val y el aviso de overfitting en el run activo.
+
+    Cada gap se registra como métrica (gap_pr_auc, gap_recall...) para ordenar
+    y comparar runs en la UI. El aviso va como tag ("true"/"false") porque es
+    una etiqueta, no un número: se filtra con tags.overfitting_warning = 'true'.
+
+    Devuelve el gap para poder imprimirlo sin recalcularlo.
+    """
+    _require_active_run("log_overfitting_gap")
+
+    gap = compute_gap(train_metrics, val_metrics)
+    mlflow.log_metrics({f"gap_{name}": value for name, value in gap.items()})
+    # str(True) daría "True"; en minúsculas el filtro de la UI es más natural.
+    mlflow.set_tag("overfitting_warning", str(has_overfitting_warning(gap)).lower())
+    return gap

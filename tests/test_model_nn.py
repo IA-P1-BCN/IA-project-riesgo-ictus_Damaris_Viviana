@@ -99,4 +99,34 @@ def test_monitored_metric_exists_in_history(synthetic_data):
     )
 
     assert config.monitor in history.history
-    
+
+
+def test_l2_adds_one_regularization_loss_per_hidden_layer():
+    model = build_dense_model(N_FEATURES, NNConfig(l2=1e-3))
+
+    # Keras guarda cada penalización en model.losses; se suman a la pérdida.
+    assert len(model.losses) == len(NNConfig().hidden_units)
+
+
+def test_no_regularization_loss_by_default():
+    assert build_dense_model(N_FEATURES).losses == []
+
+
+def test_no_dropout_layers_when_rate_is_zero():
+    model = build_dense_model(N_FEATURES, NNConfig(dropout_rate=0.0))
+
+    assert not any(isinstance(layer, keras.layers.Dropout) for layer in model.layers)
+
+
+def test_no_callbacks_without_early_stopping():
+    assert build_callbacks(NNConfig(early_stopping=False)) == []
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"dropout_rate": -0.1},
+    {"dropout_rate": 1.0},  # Dropout(1) apagaría todas las neuronas
+    {"l2": -1e-3},
+])
+def test_invalid_config_raises(kwargs):
+    with pytest.raises(ValueError):
+        NNConfig(**kwargs)
