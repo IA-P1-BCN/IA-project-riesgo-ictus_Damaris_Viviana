@@ -73,6 +73,47 @@ Lanzar la UI desde la raíz del repo y abrir http://127.0.0.1:5001:
 mlflow ui --backend-store-uri "sqlite:///$PWD/mlflow.db" --port 5001
 ```
 
+## Decisiones principales
+
+- **Split estratificado 70/15/15** con semilla fija. El test se reserva para
+  evaluar una sola vez el modelo final.
+- **Sin fuga de datos:** el preprocesador se ajusta solo con train.
+- **Desbalance:** `class_weight="balanced"`. SMOTE se descartó por peor PR-AUC y
+  precisión.
+- **Umbral:** el de mejor precisión entre los que alcanzan un recall de al menos
+  0.80 en validación.
+- **Overfitting:** dropout 0.5 y early stopping.
+- **`Unknown` en `smoking_status`** se mantiene como categoría: se concentra en
+  menores, así que no es un dato perdido al azar.
+
+## Resultados en validación
+
+Con umbral 0.5 y 37 casos de ictus:
+
+| Modelo | PR-AUC | ROC-AUC | Recall |
+|---|---|---|---|
+| Dummy (referencia) | 0.05 | 0.51 | – |
+| Regresión logística (`balanced`) | 0.163 | 0.821 | 0.730 |
+| Red densa, dropout 0.3 | 0.189 | 0.815 | 0.784 |
+| Red densa, dropout 0.5 | 0.216 | 0.818 | 0.784 |
+
+Las diferencias entre modelos son pequeñas: cada ictus mueve el recall 2,7 puntos,
+y con 3 semillas la red con dropout 0.5 baja a 0.204 ± 0.011 de PR-AUC. Detalle en
+[`docs/experiments.md`](docs/experiments.md).
+
+Reproducir los experimentos (necesita el dataset):
+
+```bash
+python -m src.train_baseline
+python -m src.train_imbalance
+python -m src.train_nn
+python -m src.run_overfitting
+```
+
+### Modelo final
+
+_Pendiente de la #13: modelo, umbral, métricas en test y gap train − test._
+
 ## API de predicción (FastAPI)
 
 Sirve el modelo publicado en `modelos/`, que sí está en git: no hace falta el
