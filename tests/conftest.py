@@ -4,6 +4,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from api.schemas import PatientData
+
 N_PATIENTS = 80
 SEED = 42
 
@@ -29,3 +31,12 @@ def patients() -> pd.DataFrame:
             ["never smoked", "formerly smoked", "smokes", "Unknown"], N_PATIENTS
         ),
     })
+
+
+@pytest.fixture
+def patient_payload() -> dict:
+    """Un paciente válido: el mismo ejemplo que se ve en /docs.
+
+    dict() hace una copia, para que un test pueda modificarlo sin afectar a otros.
+    """
+    return dict(PatientData.model_config["json_schema_extra"]["example"])
