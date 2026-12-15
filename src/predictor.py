@@ -39,7 +39,8 @@ def _load_keras(path: Path) -> Any:
     # Import dentro de la función: con la logística, la API no carga TensorFlow.
     import keras
 
-    return keras.saving.load_model(path)
+    # compile=False: para predecir no hacen falta ni el optimizador ni la pérdida.
+    return keras.saving.load_model(path, compile=False)
 
 
 def _predict_keras(model: Any, X: pd.DataFrame) -> np.ndarray:
