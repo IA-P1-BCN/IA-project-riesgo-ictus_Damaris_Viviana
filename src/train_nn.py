@@ -159,7 +159,10 @@ def main(config: NNConfig = NNConfig()) -> None:
         # falla al guardarlo (escribe el JSON antes de crear la carpeta del modelo).
         signature = infer_signature(X_train[:5], model.predict(X_train[:5], verbose=0))
         mlflow.keras.log_model(model, name="model", signature=signature)
-
+        # Modelo y preprocesador viajan juntos: sin él, el run no se puede
+        # reutilizar en la API (#14) ni reproducir.
+        log_preprocessor(preprocessor)
+        
     print(f"\nÉpocas ejecutadas: {epochs_run} | mejor época: {best}")
     print(f"Métricas en val (umbral {DEFAULT_THRESHOLD}):")
     for name, value in metrics.items():
