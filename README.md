@@ -51,6 +51,11 @@ El dataset no se versiona (`data/` está en `.gitignore`).
 > La ruta esperada está definida en `RAW_DATA_PATH` (`src/config.py`).
 > Si cambia, actualízala allí y en este apartado.
 
+4981 pacientes y 11 columnas: 10 variables (edad, glucosa media, IMC, hipertensión,
+enfermedad cardíaca, tabaquismo, etc.) y el objetivo `stroke`. Hay 248 casos de
+ictus (4,98 %). Es una versión filtrada del
+[dataset de Kaggle](https://www.kaggle.com/datasets/fedesoriano/stroke-prediction-dataset).
+
 ## Seguimiento de experimentos (MLflow)
 
 Tracking local con backend SQLite (`mlflow.db`) y artefactos en `mlartifacts/` (ambos fuera de git).
