@@ -1,7 +1,44 @@
 # Clasificación de ictus
 
-Proyecto del bootcamp IA School (Factoría F5): modelo de clasificación para detectar
-si un paciente ha tenido un ictus.
+Proyecto del bootcamp IA School (Factoría F5): modelo de clasificación que detecta
+si un paciente ha tenido un ictus a partir de datos clínicos y demográficos.
+
+**Demo:** https://riesgo-ictus-api.onrender.com/docs (la primera petición puede
+tardar un minuto o más)
+
+Solo el 5 % de los pacientes del dataset ha tenido un ictus. Un modelo que
+respondiera siempre «no» acertaría el 95 % de las veces sin detectar ningún caso,
+así que priorizamos el **recall** y la **PR-AUC**, no la accuracy.
+
+> Proyecto educativo: no es un dispositivo médico ni sustituye un diagnóstico.
+
+## Instalación
+
+Probado con Python 3.14. Desde la raíz del repo:
+
+```bash
+python -m venv .venv
+source .venv/bin/activate        # en fish: source .venv/bin/activate.fish
+pip install -r requirements.txt
+```
+
+Ejecutar los tests:
+
+```bash
+python -m pytest
+```
+
+## Estructura
+
+```text
+api/         API con FastAPI
+data/        dataset (fuera de git)
+docs/        diccionario de datos y registro de experimentos
+modelos/     modelo publicado, preprocesador y umbral
+notebooks/   calidad de datos y EDA
+src/         preprocesado, entrenamiento, evaluación y exportación
+tests/       tests con pytest
+```
 
 ## Datos
 
@@ -13,6 +50,22 @@ El dataset no se versiona (`data/` está en `.gitignore`).
 
 > La ruta esperada está definida en `RAW_DATA_PATH` (`src/config.py`).
 > Si cambia, actualízala allí y en este apartado.
+
+4981 pacientes y 11 columnas: 10 variables (edad, glucosa media, IMC, hipertensión,
+enfermedad cardíaca, tabaquismo, etc.) y el objetivo `stroke`. Hay 248 casos de
+ictus (4,98 %). Es una versión filtrada del
+[dataset de Kaggle](https://www.kaggle.com/datasets/fedesoriano/stroke-prediction-dataset).
+
+## Entrenar los modelos
+
+Necesita el dataset. Cada ejecución se registra en MLflow:
+
+```bash
+python -m src.train_baseline
+python -m src.train_imbalance
+python -m src.train_nn
+python -m src.run_overfitting
+```
 
 ## Seguimiento de experimentos (MLflow)
 
@@ -35,6 +88,38 @@ Lanzar la UI desde la raíz del repo y abrir http://127.0.0.1:5001:
 ```fish
 mlflow ui --backend-store-uri "sqlite:///$PWD/mlflow.db" --port 5001
 ```
+
+## Decisiones principales
+
+- **Split estratificado 70/15/15** con semilla fija. El test se reserva para
+  evaluar una sola vez el modelo final.
+- **Sin fuga de datos:** el preprocesador se ajusta solo con train.
+- **Desbalance:** `class_weight="balanced"`. SMOTE se descartó por peor PR-AUC y
+  precisión.
+- **Umbral:** el de mejor precisión entre los que alcanzan un recall de al menos
+  0.80 en validación.
+- **Overfitting:** dropout 0.5 y early stopping.
+- **`Unknown` en `smoking_status`** se mantiene como categoría: se concentra en
+  menores, así que no es un dato perdido al azar.
+
+## Resultados en validación
+
+Con umbral 0.5 y 37 casos de ictus:
+
+| Modelo | PR-AUC | ROC-AUC | Recall |
+|---|---|---|---|
+| Dummy (referencia) | 0.05 | 0.51 | – |
+| Regresión logística (`balanced`) | 0.163 | 0.821 | 0.730 |
+| Red densa, dropout 0.3 | 0.189 | 0.815 | 0.784 |
+| Red densa, dropout 0.5 | 0.216 | 0.818 | 0.784 |
+
+Las diferencias entre modelos son pequeñas: cada ictus mueve el recall 2,7 puntos,
+y con 3 semillas la red con dropout 0.5 baja a 0.204 ± 0.011 de PR-AUC. Detalle en
+[`docs/experiments.md`](docs/experiments.md).
+
+### Modelo final
+
+_Pendiente de la #13: modelo, umbral, métricas en test y gap train − test._
 
 ## API de predicción (FastAPI)
 
@@ -70,14 +155,27 @@ curl -X POST http://127.0.0.1:8000/predict \
 
 La respuesta incluye:
 
-- `probability`: salida del modelo entre 0 y 1. No está calibrada: sirve para
-  ordenar pacientes por riesgo, no como porcentaje real.
+- `probability`: salida del modelo entre 0 y 1. No está calibrada: indica cuánto se
+  parece el paciente a los casos de ictus, no un porcentaje real.
 - `prediction`: 1 si `probability` llega al umbral, 0 si no.
 - `threshold`: umbral de decisión, ajustado en validación para ese modelo.
 - `model_version`: modelo que ha respondido.
 
 `bmi` y `avg_glucose_level` son opcionales: si faltan, se imputan. Cualquier otro
 dato que falte o no sea válido devuelve un error 422 que indica el campo.
+
+## App web (Streamlit)
+
+_Pendiente: cómo lanzarla y captura de pantalla._
+
+### Publicar otro modelo
+
+Exporta a `modelos/` un run de tu MLflow local, con su preprocesador y su umbral
+(necesita el dataset):
+
+```fish
+python -m src.export_model --run-id <id> --version <nombre>
+```
 
 ## Ejecutar la API con Docker
 
@@ -120,19 +218,24 @@ El modelo se copia en la imagen al construirla: si cambia `modelos/`, hay que re
 
 ## Demo en línea
 
-- API: https://riesgo-ictus-api.onrender.com
 - Documentación interactiva: https://riesgo-ictus-api.onrender.com/docs
 
 Está desplegada en el plan gratuito de Render, que se duerme tras 15 minutos
 sin uso: la primera petición puede tardar un minuto o más.
 
-### Publicar otro modelo
+## Limitaciones
 
-Exporta a `modelos/` un run de tu MLflow local, con su preprocesador y su umbral
-(necesita el dataset):
+- **Clasifica, no predice el futuro:** indica si el perfil de un paciente se parece
+  al de quienes ya han tenido un ictus, no su riesgo de sufrir uno más adelante.
+- **Pocos positivos:** 248 en total y unos 37 en validación, así que las métricas
+  varían mucho según el split.
+- **Muchas falsas alarmas:** en los experimentos, la precisión ronda el 0.12.
+- **Pacientes jóvenes:** hay unos 8 casos de ictus en menores de 40 años, por lo
+  que sus predicciones son poco fiables.
+- **Dataset ya filtrado** respecto al original de Kaggle, sin información sobre
+  cómo se rellenaron los valores de `bmi` que faltaban.
 
-```fish
-python -m src.export_model --run-id <id> --version <nombre>
-```
+## Equipo
 
-> Proyecto educativo: no es un dispositivo médico ni sustituye un diagnóstico.
+- Damaris Castro ([@damcb1](https://github.com/damcb1))
+- Viviana Andrango ([@alvi103-png](https://github.com/alvi103-png))
