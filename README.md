@@ -22,11 +22,20 @@ source .venv/bin/activate        # en fish: source .venv/bin/activate.fish
 pip install -r requirements.txt
 ```
 
-Ejecutar los tests:
+Ejecutar los tests (no necesitan el dataset: usan pacientes de prueba de
+`tests/conftest.py` y el modelo publicado en `modelos/`):
 
 ```bash
 python -m pytest
 ```
+
+Qué cubren:
+
+- **Preprocesado** (`test_preprocesado.py`): split estratificado y reproducible,
+  imputación de nulos, categorías nuevas, y guardar/cargar el preprocesador.
+- **API** (`test_api.py`, `test_schemas.py`): `/health` y `/predict` con el
+  `TestClient` de FastAPI, con casos válidos e inválidos (422 que dice qué campo falla).
+- **Modelos y evaluación**: red densa, umbral, métricas, tracking en MLflow y exportación.
 
 ## Estructura
 
