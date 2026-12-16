@@ -104,17 +104,21 @@ mlflow ui --backend-store-uri "sqlite:///$PWD/mlflow.db" --port 5001
 
 ## Resultados en validación
 
-Con umbral 0.5 y 37 casos de ictus:
+Con el umbral ajustado en validación (recall ≥ 0.80) y 37 casos de ictus:
 
-| Modelo | PR-AUC | ROC-AUC | Recall |
-|---|---|---|---|
-| Dummy (referencia) | 0.05 | 0.51 | – |
-| Regresión logística (`balanced`) | 0.163 | 0.821 | 0.730 |
-| Red densa, dropout 0.3 | 0.189 | 0.815 | 0.784 |
-| Red densa, dropout 0.5 | 0.216 | 0.818 | 0.784 |
+| Modelo | Umbral | Recall | Precision | F1 | ROC-AUC | PR-AUC |
+|---|---|---|---|---|---|---|
+| Dummy (referencia) | – | – | – | – | 0.51 | 0.05 |
+| Regresión logística (`balanced`) | 0.447 | 0.838 | 0.127 | 0.221 | 0.821 | 0.163 |
+| Red densa, dropout 0.5 | 0.49997 | 0.811 | 0.120 | 0.209 | 0.818 | 0.216 |
 
-Las diferencias entre modelos son pequeñas: cada ictus mueve el recall 2,7 puntos,
-y con 3 semillas la red con dropout 0.5 baja a 0.204 ± 0.011 de PR-AUC. Detalle en
+**Conclusión:** los dos modelos rinden prácticamente igual. La regresión logística
+es ligeramente mejor donde importa, con el umbral de trabajo: detecta 31 de 37
+ictus frente a 30, con algo más de precisión y F1. La red solo gana en PR-AUC, que
+es optimista (usó validación para el early stopping) y con 3 semillas baja a
+0.204 ± 0.011. A igualdad de rendimiento, la logística es más simple e
+interpretable. La diferencia es de un solo ictus (2,7 puntos de recall), dentro
+del ruido. Detalle y resultados con umbral 0.5 en
 [`docs/experiments.md`](docs/experiments.md).
 
 ### Modelo final
