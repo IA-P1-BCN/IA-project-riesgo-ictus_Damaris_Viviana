@@ -231,7 +231,7 @@ variable (30 repeticiones). Cuanto más cae, más se apoya el modelo en ella.
  
 El modelo **clasifica, no predice el futuro**: dice si un perfil se parece al de
 pacientes que ya han tenido un ictus. Ver la lista completa en
-[Limitaciones](#limitaciones).
+[Limitaciones](#limitaciones-1).
 
 ## API de predicción (FastAPI)
 
