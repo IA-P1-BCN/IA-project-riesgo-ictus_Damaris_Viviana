@@ -11,12 +11,53 @@ import streamlit as st
 # Nombres de los pasos, en orden. La posición en la lista es el número de paso.
 PASOS = ["Sobre ti", "Salud", "Estilo de vida"]
 
+# Valor con el que empieza cada campo. Las claves se llaman igual que en la API
+# (PatientData), así luego enviamos el diccionario tal cual. None = vacío.
+VALORES_INICIALES = {
+    "age": None,
+    "gender": "Female",
+    "ever_married": "No",
+    "Residence_type": "Urban",
+    "hypertension": 0,
+    "heart_disease": 0,
+    "avg_glucose_level": None,
+    "bmi": None,
+    "work_type": "Private",
+    "smoking_status": "never smoked",
+}
+
+# La API espera valores en inglés; al usuario le mostramos el texto en español.
+# Clave = valor de la API, valor = lo que se ve en pantalla.
+SEXO = {"Female": "Mujer", "Male": "Hombre"}
+SI_NO_TEXTO = {"Yes": "Sí", "No": "No"}
+RESIDENCIA = {"Urban": "Urbana", "Rural": "Rural"}
+TRABAJO = {
+    "Private": "Empresa privada",
+    "Self-employed": "Autónomo/a",
+    "Govt_job": "Sector público",
+    "children": "Menor de edad",
+}
+TABACO = {
+    "never smoked": "Nunca ha fumado",
+    "formerly smoked": "Exfumador/a",
+    "smokes": "Fuma",
+    "Unknown": "Prefiero no decirlo",
+}
+SI_NO_NUMERO = {1: "Sí", 0: "No"}  # hypertension y heart_disease van como 0/1
+
 st.set_page_config(page_title="Riesgo de ictus", layout="centered")
 
 # Streamlit vuelve a ejecutar el script entero en cada clic.
 # session_state es lo único que sobrevive entre ejecuciones: ahí guardamos el paso.
 if "paso" not in st.session_state:
     st.session_state.paso = 0
+
+# Cada campo vive en session_state con su nombre como clave.
+# Ojo: Streamlit borra el valor de un widget cuando deja de pintarse (al cambiar de paso).
+# Reasignarlo a sí mismo en cada ejecución le dice "este valor es mío, no lo borres".
+# IMPORTANTE: esto va ANTES de crear cualquier widget.
+for campo, valor in VALORES_INICIALES.items():
+    st.session_state[campo] = st.session_state.get(campo, valor)
 
 
 def ir_atras() -> None:
@@ -27,6 +68,51 @@ def ir_atras() -> None:
 def ir_siguiente() -> None:
     """Avanza un paso."""
     st.session_state.paso += 1
+
+
+def pintar_sobre_ti() -> None:
+    """Paso 1: datos personales."""
+    col1, col2 = st.columns(2)
+    with col1:
+        st.number_input("Edad", key="age", min_value=0.0, max_value=120.0, step=1.0,
+                        placeholder="Ej.: 67")
+        st.selectbox("¿Alguna vez casado/a?", options=list(SI_NO_TEXTO), key="ever_married",
+                     format_func=SI_NO_TEXTO.get)
+    with col2:
+        # options = claves en inglés; format_func decide qué texto se ve
+        st.selectbox("Sexo", options=list(SEXO), key="gender", format_func=SEXO.get)
+        st.selectbox("Zona de residencia", options=list(RESIDENCIA), key="Residence_type",
+                     format_func=RESIDENCIA.get)
+
+
+def pintar_salud() -> None:
+    """Paso 2: salud. Glucosa e IMC son opcionales: si se dejan vacíos, la API los imputa."""
+    col1, col2 = st.columns(2)
+    with col1:
+        st.radio("¿Tiene hipertensión?", options=[1, 0], key="hypertension",
+                 format_func=SI_NO_NUMERO.get, horizontal=True)
+        st.number_input("Glucosa media (mg/dL), si la sabes", key="avg_glucose_level",
+                        min_value=20.0, max_value=1000.0, step=1.0, placeholder="Opcional")
+    with col2:
+        st.radio("¿Tiene enfermedad cardíaca?", options=[1, 0], key="heart_disease",
+                 format_func=SI_NO_NUMERO.get, horizontal=True)
+        st.number_input("IMC, si lo sabes", key="bmi", min_value=10.0, max_value=100.0,
+                        step=0.1, placeholder="Opcional")
+
+
+def pintar_estilo_de_vida() -> None:
+    """Paso 3: trabajo y tabaco."""
+    col1, col2 = st.columns(2)
+    with col1:
+        st.selectbox("Tipo de trabajo", options=list(TRABAJO), key="work_type",
+                     format_func=TRABAJO.get)
+    with col2:
+        st.selectbox("Tabaquismo", options=list(TABACO), key="smoking_status",
+                     format_func=TABACO.get)
+
+
+# Una función por paso, en el mismo orden que PASOS
+PINTAR_PASO = [pintar_sobre_ti, pintar_salud, pintar_estilo_de_vida]
 
 
 # --- Cabecera ---
@@ -42,7 +128,7 @@ st.progress((paso + 1) / len(PASOS), text=f"Paso {paso + 1} de {len(PASOS)} · {
 # --- Contenido del paso actual ---
 with st.container(border=True):
     st.subheader(PASOS[paso])
-    st.write("Aquí irán los campos de este paso.")  # los añadimos en el paso 3
+    PINTAR_PASO[paso]()  # llama a la función del paso actual
 
 # --- Navegación ---
 col_atras, _, col_siguiente = st.columns([1, 2, 1])  # el hueco del medio empuja los botones a los lados
@@ -51,6 +137,8 @@ with col_atras:
     st.button("Atrás", on_click=ir_atras, disabled=paso == 0)
 with col_siguiente:
     if paso < ultimo:
-        st.button("Siguiente", on_click=ir_siguiente, type="primary")
+        # La edad es obligatoria: sin ella no se puede salir del paso 1
+        falta_edad = paso == 0 and st.session_state.age is None
+        st.button("Siguiente", on_click=ir_siguiente, type="primary", disabled=falta_edad)
     else:
         st.button("Calcular riesgo", type="primary")  # la conectamos a la API en el paso 4
