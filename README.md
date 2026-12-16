@@ -149,6 +149,69 @@ aviso de 0.05. Que test salga algo mejor que validación es ruido (cada ictus so
 **Uso previsto:** cribado. Con ~1 ictus real de cada 7 alarmas, sirve para
 priorizar pruebas, no para diagnosticar.
 
+## Informe de rendimiento
+ 
+Resumen del modelo final (regresión logística `balanced`, umbral 0.447) en
+**test**, que el modelo no vio ni para entrenar ni para elegir el umbral.
+Las figuras se generan con:
+ 
+```fish
+python -m src.report_performance
+```
+ 
+### Métricas en test
+ 
+| Recall | Precision | F1 | ROC-AUC | PR-AUC |
+|---|---|---|---|---|
+| 0.892 | 0.147 | 0.253 | 0.840 | 0.173 |
+ 
+Comparación con train y validación en [Modelo final](#modelo-final).
+ 
+### Matriz de confusión
+ 
+![Matriz de confusión en test](docs/figures/confusion_matrix_test.png)
+ 
+| | Predice sin ictus | Predice ictus |
+|---|---|---|
+| **Sin ictus (711)** | 520 correctos | 191 falsas alarmas |
+| **Ictus (37)** | 4 no detectados | 33 detectados |
+ 
+De cada 7 alarmas, más o menos 1 es un ictus real. Es el precio de detectar 9
+de cada 10 casos: en cribado, un ictus no detectado es mucho peor que una
+prueba de más.
+ 
+### Variables más influyentes
+ 
+*Permutation importance* en test: cuánto cae la PR-AUC al desordenar cada
+variable (30 repeticiones). Cuanto más cae, más se apoya el modelo en ella.
+ 
+![Permutation importance en test](docs/figures/permutation_importance.png)
+ 
+| Variable | Caída de PR-AUC | Desviación |
+|---|---|---|
+| `age` | 0.124 | 0.007 |
+| `work_type` | 0.027 | 0.022 |
+| `smoking_status` | 0.013 | 0.010 |
+| `heart_disease` | 0.007 | 0.004 |
+| Resto | entre −0.013 y 0.004 | — |
+ 
+- **La edad domina con diferencia:** es la única variable con un efecto claro y
+  estable (caída de 0.124 con desviación de 0.007).
+- `work_type` y `smoking_status` aportan algo, pero su desviación es casi tan
+  grande como su efecto. Parte de su peso viene de la edad: `children` y
+  `Unknown` se concentran en menores.
+- Las demás quedan en torno a 0: con 37 ictus en test no se distingue su efecto
+  del ruido. Un valor negativo no significa que "estorben", equivale a 0.
+- Que `hypertension` o `avg_glucose_level` salgan cerca de 0 no quiere decir que
+  no sean factores de riesgo: son más frecuentes en mayores, y el modelo ya recoge
+  buena parte de esa información con `age`.
+ 
+### Limitaciones
+ 
+El modelo **clasifica, no predice el futuro**: dice si un perfil se parece al de
+pacientes que ya han tenido un ictus. Ver la lista completa en
+[Limitaciones](#limitaciones).
+
 ## API de predicción (FastAPI)
 
 Sirve el modelo publicado en `modelos/`, que sí está en git: no hace falta el
