@@ -240,3 +240,28 @@ falsas alarmas. Gap train − test: ROC-AUC 0.011, PR-AUC 0.035 (sin aviso de ov
 
 **Limitaciones:** con 37 positivos en test, el intervalo de error es amplio; el
 umbral se eligió en una validación de 37 positivos; una sola partición de datos.
+
+## Validación cruzada del baseline (#19) — run `cv-logreg-balanced`
+
+**Configuración**
+- Regresión logística `balanced` con el mismo preprocesado (`StandardScaler`, sin log)
+- `StratifiedKFold` de 5 folds (barajado, semilla 42) sobre train + val: 4233 pacientes, 211 con ictus. El test no se usa
+- Preprocesador y modelo en un `Pipeline`: el preprocesador se ajusta solo con la parte de entrenamiento de cada fold
+- Umbral 0.5: el ajustado (0.447) se eligió en val, que ahora forma parte de los folds
+- Script: `python -m src.cv_baseline`
+
+**Resultados**
+
+| Métrica | Fold 1 | Fold 2 | Fold 3 | Fold 4 | Fold 5 | Media ± desv. |
+|---|---|---|---|---|---|---|
+| Recall | 0.810 | 0.833 | 0.674 | 0.881 | 0.833 | 0.806 ± 0.070 |
+| Precision | 0.138 | 0.141 | 0.128 | 0.143 | 0.135 | 0.137 ± 0.005 |
+| F1 | 0.235 | 0.241 | 0.215 | 0.247 | 0.233 | 0.234 ± 0.011 |
+| ROC-AUC | 0.829 | 0.833 | 0.813 | 0.858 | 0.840 | 0.835 ± 0.014 |
+| PR-AUC | 0.195 | 0.182 | 0.208 | 0.191 | 0.193 | 0.194 ± 0.008 |
+
+**Lectura**
+- La ROC-AUC es estable (± 0.014): el 0.821 de val y el 0.840 de test (#13) caen dentro de ese rango.
+- El recall es la métrica que más varía (de 0.674 a 0.881): con ~42 ictus por fold, cada caso mueve el recall unos 2,4 puntos. Una sola partición puede dar una impresión optimista o pesimista.
+- La PR-AUC media (0.194) es más alta que la de val (0.163): la partición de val fue algo desfavorable para la logística. La ventaja de la red en PR-AUC (0.216, #10) es menor de lo que parecía, lo que refuerza el empate.
+- Responde a la limitación de la #13 ("una sola partición de datos"): el rendimiento del baseline se mantiene en las 5 particiones.
