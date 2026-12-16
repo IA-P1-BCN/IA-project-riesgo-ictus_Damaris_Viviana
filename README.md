@@ -123,7 +123,31 @@ del ruido. Detalle y resultados con umbral 0.5 en
 
 ### Modelo final
 
-_Pendiente de la #13: modelo, umbral, métricas en test y gap train − test._
+**Regresión logística con `class_weight="balanced"`** (run `logreg-class-weight`
+de la #8, versión `logreg-balanced-v1`), publicada en `modelos/`.
+
+- **Criterio:** recall ≥ 0.80 sin hundir la precisión. Rinde igual que la red y
+  detecta un ictus más en validación; además es más simple e interpretable (#10).
+- **Umbral de decisión: 0.447.** El de mejor precisión entre los que alcanzan
+  recall ≥ 0.80 en validación. Se guarda en `modelos/metadata.json`.
+- No se reentrena con train+val: el umbral se fija en val, que debe seguir sin verse.
+
+Evaluado una sola vez en test con `python -m src.evaluate_final` (umbral 0.447):
+
+| Conjunto | Recall | Precision | F1 | ROC-AUC | PR-AUC |
+|---|---|---|---|---|---|
+| Train | 0.868 | 0.135 | 0.233 | 0.851 | 0.208 |
+| Validación | 0.838 | 0.127 | 0.221 | 0.821 | 0.163 |
+| **Test** | **0.892** | **0.147** | **0.253** | **0.840** | **0.173** |
+| Gap train − test | −0.024 | −0.013 | −0.020 | 0.011 | 0.035 |
+
+En test detecta **33 de 37 ictus**, con 191 falsas alarmas entre 711 pacientes
+sin ictus. Sin overfitting: los gaps de ROC-AUC y PR-AUC quedan por debajo del
+aviso de 0.05. Que test salga algo mejor que validación es ruido (cada ictus son
+2,7 puntos de recall): confirma el resultado, no lo mejora.
+
+**Uso previsto:** cribado. Con ~1 ictus real de cada 7 alarmas, sirve para
+priorizar pruebas, no para diagnosticar.
 
 ## API de predicción (FastAPI)
 
@@ -209,7 +233,7 @@ curl -X POST http://localhost:8000/predict \
 Respuesta de ejemplo (los valores dependen de la versión del modelo):
 
 ```json
-{"probability": 0.694, "prediction": 1, "threshold": 0.49997, "model_version": "provisional-nn-do0.5"}
+{"probability": 0.844, "prediction": 1, "threshold": 0.447, "model_version": "logreg-balanced-v1"}
 ```
 
 Para usar otro puerto interno, define `PORT`:
