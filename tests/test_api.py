@@ -1,5 +1,7 @@
 """Tests de los endpoints (api/main.py)."""
 
+import sqlite3
+from contextlib import closing
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
@@ -28,14 +30,8 @@ def db_path(tmp_path):
 
 
 @pytest.fixture
-def client(db_path):  # antes: def client():
-    ...  # (lo de dentro igual, más esta línea después de la del predictor:)
-    app.dependency_overrides[get_db_path] = lambda: db_path
-
-
-@pytest.fixture
-def client():
-    """Cliente con el predictor falso.
+def client(db_path):
+    """Cliente con el predictor falso y una base de datos temporal.
 
     Sin `with`, TestClient no ejecuta el lifespan: no se carga el modelo real.
     """
@@ -44,8 +40,10 @@ def client():
     )
     fake = FakePredictor(preprocessor=None, model=None, metadata=metadata)
     app.dependency_overrides[get_predictor] = lambda: fake
+    # La API escribe en la base de datos temporal, no en data/predictions.db
+    app.dependency_overrides[get_db_path] = lambda: db_path
     yield TestClient(app)
-    app.dependency_overrides.clear()
+    app.dependency_overrides.clear()  # deja la app como estaba para otros tests
 
 
 def test_health(client):
@@ -126,3 +124,23 @@ def test_wrong_type_returns_422(client, patient_payload):
 
     assert response.status_code == 422
     assert response.json()["detail"][0]["loc"] == ["body", "age"]
+
+
+def count_rows(db_path):
+    """Cuántas predicciones hay guardadas."""
+    with closing(sqlite3.connect(db_path)) as conn:
+        return conn.execute("SELECT COUNT(*) FROM predictions").fetchone()[0]
+
+
+def test_predict_saves_request_and_prediction(client, db_path, patient_payload):
+    client.post("/predict", json=patient_payload)
+    client.post("/predict", json=patient_payload)
+
+    assert count_rows(db_path) == 2  # una fila por petición
+
+
+def test_invalid_request_is_not_saved(client, db_path, patient_payload):
+    """Un 422 no llega a predecir, así que no se guarda nada."""
+    client.post("/predict", json={**patient_payload, "gender": "Other"})
+
+    assert count_rows(db_path) == 0

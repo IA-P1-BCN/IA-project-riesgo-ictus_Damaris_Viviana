@@ -61,22 +61,6 @@ def health(predictor: PredictorDep) -> HealthResponse:
     )
 
 
-# def y no async def: predecir ocupa CPU. FastAPI ejecuta las funciones
-# normales en otro hilo, así que /health sigue respondiendo mientras tanto.
-@app.post("/predict")
-def predict(patient: PatientData, predictor: PredictorDep) -> PredictionResponse:
-    """Devuelve la probabilidad y la clase para un paciente."""
-    X_raw = pd.DataFrame([patient.model_dump()])  # una fila, datos en bruto
-    y_proba = predictor.predict_proba(X_raw)
-    return PredictionResponse(
-        # float() e int(): de tipos de NumPy a tipos nativos
-        probability=float(y_proba[0]),
-        prediction=int(predictor.classify(y_proba)[0]),
-        threshold=predictor.metadata.threshold,
-        model_version=predictor.metadata.version,
-    )
-
-
 @app.post("/predict")
 def predict(
     patient: PatientData, predictor: PredictorDep, db_path: DbPathDep
