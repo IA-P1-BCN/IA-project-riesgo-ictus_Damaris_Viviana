@@ -42,7 +42,7 @@ Qué cubren:
 ```text
 api/         API con FastAPI
 data/        dataset (fuera de git)
-docs/        diccionario de datos y registro de experimentos
+docs/        diccionario de datos, experimentos y base de datos
 modelos/     modelo publicado, preprocesador y umbral
 notebooks/   calidad de datos y EDA
 src/         preprocesado, entrenamiento, evaluación y exportación
@@ -273,6 +273,18 @@ La respuesta incluye:
 `bmi` y `avg_glucose_level` son opcionales: si faltan, se imputan. Cualquier otro
 dato que falte o no sea válido devuelve un error 422 que indica el campo.
 
+### Historial de predicciones
+
+Cada predicción se guarda en SQLite (`data/predictions.db`, fuera de git).
+La ruta se configura en `.env` (ver `.env.example`):
+
+```fish
+cp .env.example .env
+uvicorn api.main:app --reload --env-file .env
+```
+
+Esquema de la tabla y cómo consultarla: [docs/database.md](docs/database.md).
+
 ### Publicar otro modelo
 
 Exporta a `modelos/` un run de tu MLflow local, con su preprocesador y su umbral
@@ -294,6 +306,13 @@ Arrancar el contenedor:
 
 ```bash
 docker run --rm -p 8000:8000 ictus-api
+```
+
+Para conservar el historial de predicciones aunque se borre el contenedor,
+guárdalo en un volumen:
+
+```bash
+docker run --rm -p 8000:8000 -v ictus-data:/app/data ictus-api
 ```
 
 - Documentación interactiva: http://localhost:8000/docs
