@@ -17,6 +17,8 @@ COPY modelos/ modelos/
 
 # No ejecutar la API como root
 RUN useradd --create-home appuser
+# Carpeta de la base de datos de predicciones (#23): appuser debe poder escribir
+RUN mkdir data && chown appuser:appuser data
 USER appuser
 
 EXPOSE 8000
