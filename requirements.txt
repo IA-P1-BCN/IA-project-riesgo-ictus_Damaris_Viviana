@@ -29,3 +29,7 @@ python-dotenv>=1.0
 # --- Tests ---
 pytest>=8.0
 httpx2
+
+# --- App web ---
+streamlit>=1.50
+requests>=2.32   # para llamar a la API desde la app

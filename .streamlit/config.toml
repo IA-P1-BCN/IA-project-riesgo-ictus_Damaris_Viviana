@@ -1,0 +1,9 @@
+# Tema visual de la app (opción C: oscuro con acento turquesa)
+[theme]
+base = "dark"                         # parte del tema oscuro de Streamlit
+primaryColor = "#5cc8d0"              # botones y elementos activos
+backgroundColor = "#10161d"           # fondo de la página
+secondaryBackgroundColor = "#18212b"  # tarjetas y campos
+textColor = "#eef3f7"                 # texto principal
+font = "sans-serif"
+baseRadius = "medium"                 # esquinas suavemente redondeadas
