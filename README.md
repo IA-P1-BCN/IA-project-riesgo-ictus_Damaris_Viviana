@@ -35,6 +35,8 @@ Qué cubren:
   imputación de nulos, categorías nuevas, y guardar/cargar el preprocesador.
 - **API** (`test_api.py`, `test_schemas.py`): `/health` y `/predict` con el
   `TestClient` de FastAPI, con casos válidos e inválidos (422 que dice qué campo falla).
+- **Base de datos** (`test_database.py`): creación de la tabla, guardado de
+  predicciones y ruta configurable.
 - **Modelos y evaluación**: red densa, umbral, métricas, tracking en MLflow y exportación.
 
 ## Estructura
@@ -273,9 +275,6 @@ La respuesta incluye:
 
 `bmi` y `avg_glucose_level` son opcionales: si faltan, se imputan. Cualquier otro
 dato que falte o no sea válido devuelve un error 422 que indica el campo.
-
-- **Base de datos** (`test_database.py`): creación de la tabla, guardado de
-  predicciones y ruta configurable.
 
 ### Historial de predicciones
 
