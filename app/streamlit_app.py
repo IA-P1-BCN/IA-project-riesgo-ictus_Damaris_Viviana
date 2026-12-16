@@ -5,7 +5,7 @@ Formulario en 3 pasos que llama a la API y muestra el resultado.
 Uso, desde la raíz del repo (con la API en marcha):
     streamlit run app/streamlit_app.py
 """
-
+import math
 import os
 
 import requests
@@ -16,6 +16,11 @@ import streamlit as st
 API_URL = os.getenv("API_URL", "http://127.0.0.1:8000")
 # Render (plan gratis) se duerme y tarda hasta ~1 min en despertar: margen amplio
 TIMEOUT_SEGUNDOS = 90
+
+# Colores del medidor (los mismos del tema de .streamlit/config.toml)
+COLOR_BAJO = "#5cc8d0"   # turquesa: por debajo del umbral
+COLOR_ALTO = "#ff8a65"   # coral: por encima del umbral
+COLOR_AGUJA = "#eef3f7"
 
 # Nombres de los pasos, en orden. La posición en la lista es el número de paso.
 PASOS = ["Sobre ti", "Salud", "Estilo de vida"]
@@ -80,6 +85,14 @@ def ir_siguiente() -> None:
     """Avanza un paso."""
     st.session_state.paso += 1
 
+def reiniciar() -> None:
+    """Vuelve al paso 1 con el formulario vacío (callback del botón "Empezar de nuevo")."""
+    st.session_state.paso = 0
+    st.session_state.pop("resultado", None)
+    # Dentro de un callback sí podemos cambiar el valor de los widgets:
+    # todavía no se han pintado en esta ejecución.
+    for campo, valor in VALORES_INICIALES.items():
+        st.session_state[campo] = valor
 
 def pintar_sobre_ti() -> None:
     """Paso 1: datos personales."""
@@ -180,6 +193,62 @@ def pedir_prediccion(datos: dict) -> dict:
     )  # {"probability", "prediction", "threshold", "model_version"}
 
 
+# Paso 5 (#15): pega estas 3 funciones en app/streamlit_app.py, justo ANTES de PINTAR_PASO = [...]
+
+def punto_en_arco(valor: float, radio: float) -> tuple[float, float]:
+    """Convierte un valor 0-1 en un punto (x, y) del semicírculo.
+
+    0 es el extremo izquierdo, 1 el derecho. El centro está en (150, 150).
+    En SVG la y crece hacia abajo, por eso restamos el seno.
+    """
+    angulo = math.pi * valor  # 0 -> 0 rad, 1 -> pi rad (180 grados)
+    x = 150 - radio * math.cos(angulo)
+    y = 150 - radio * math.sin(angulo)
+    return round(x, 1), round(y, 1)
+
+
+def svg_medidor(probabilidad: float, umbral: float) -> str:
+    """Dibuja el medidor: arco turquesa hasta el umbral, coral después, y la aguja."""
+    ux, uy = punto_en_arco(umbral, 120)          # donde cambia de color el arco
+    ax, ay = punto_en_arco(probabilidad, 100)    # punta de la aguja (algo más corta)
+    return f"""
+<svg viewBox="0 0 300 175" width="300" role="img"
+     aria-label="Medidor de riesgo: puntuación {probabilidad:.2f}, umbral {umbral}">
+  <!-- "A 120 120 0 0 1" = arco de radio 120 en sentido horario -->
+  <path d="M30 150 A120 120 0 0 1 {ux} {uy}" fill="none" stroke="{COLOR_BAJO}" stroke-width="26"/>
+  <path d="M{ux} {uy} A120 120 0 0 1 270 150" fill="none" stroke="{COLOR_ALTO}" stroke-width="26"/>
+  <line x1="150" y1="150" x2="{ax}" y2="{ay}" stroke="{COLOR_AGUJA}" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="150" cy="150" r="10" fill="{COLOR_AGUJA}"/>
+  <text x="18" y="172" font-size="14" font-family="sans-serif" fill="#b8c4cf">bajo</text>
+  <text x="258" y="172" font-size="14" font-family="sans-serif" fill="#b8c4cf">alto</text>
+</svg>"""
+
+
+def mostrar_resultado(resultado: dict) -> None:
+    """Pinta la tarjeta de resultado con el medidor y una explicación sencilla."""
+    probabilidad = resultado["probability"]
+    umbral = resultado["threshold"]
+    riesgo_alto = resultado["prediction"] == 1  # la API ya compara con el umbral
+
+    with st.container(border=True):
+        col_medidor, col_texto = st.columns([1, 1.3], vertical_alignment="center")
+        with col_medidor:
+            st.image(svg_medidor(probabilidad, umbral))  # st.image también acepta un SVG en texto
+        with col_texto:
+            if riesgo_alto:
+                st.markdown("### :orange[Riesgo alto]")
+                st.write("Su perfil se parece al de personas que han tenido un ictus. "
+                         "Conviene revisar los factores de riesgo con un profesional sanitario.")
+            else:
+                st.markdown("### :blue[Riesgo bajo]")
+                st.write("Su perfil no se parece al de las personas que han tenido un ictus "
+                         "en nuestros datos. Aun así, cuidar la salud siempre suma.")
+            # La probabilidad no está calibrada: la mostramos como puntuación, nunca como %
+            st.caption(f"Puntuación {probabilidad:.2f} · umbral {umbral} · "
+                       f"modelo {resultado['model_version']}")
+    st.info("Esto no es un diagnóstico médico. Ante cualquier síntoma o duda, consulta a un profesional.")
+
+
 # Una función por paso, en el mismo orden que PASOS
 PINTAR_PASO = [pintar_sobre_ti, pintar_salud, pintar_estilo_de_vida]
 
@@ -238,6 +307,7 @@ if calcular:
         else:
             st.error("La API ha tenido un problema. Inténtalo de nuevo en un momento.")
 
-# --- Resultado (provisional: en el paso 5 lo cambiamos por el medidor) ---
+# --- Resultado ---
 if "resultado" in st.session_state:
-    st.write(st.session_state.resultado)
+    mostrar_resultado(st.session_state.resultado)
+    st.button("Empezar de nuevo", on_click=reiniciar)
