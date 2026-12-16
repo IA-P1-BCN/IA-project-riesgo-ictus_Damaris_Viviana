@@ -1,6 +1,6 @@
 {
-  "model_type": "dense_nn",
-  "threshold": 0.4999735355377197,
-  "version": "provisional-nn-do0.5",
-  "run_id": "7cee40f87e3a40548f099e4f40984d8d"
+  "model_type": "logistic_regression",
+  "threshold": 0.4466752576617206,
+  "version": "logreg-balanced-v1",
+  "run_id": "7877d68c746d4ecb8885a085d2780ec4"
 }
