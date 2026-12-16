@@ -35,12 +35,15 @@ Qué cubren:
   imputación de nulos, categorías nuevas, y guardar/cargar el preprocesador.
 - **API** (`test_api.py`, `test_schemas.py`): `/health` y `/predict` con el
   `TestClient` de FastAPI, con casos válidos e inválidos (422 que dice qué campo falla).
+- **Base de datos** (`test_database.py`): creación de la tabla, guardado de
+  predicciones y ruta configurable.
 - **Modelos y evaluación**: red densa, umbral, métricas, tracking en MLflow y exportación.
 
 ## Estructura
 
 ```text
 api/         API con FastAPI
+app/         app web con Streamlit
 data/        dataset (fuera de git)
 docs/        diccionario de datos, experimentos y base de datos
 modelos/     modelo publicado, preprocesador y umbral
@@ -74,7 +77,7 @@ python -m src.train_baseline
 python -m src.train_imbalance
 python -m src.train_nn
 python -m src.run_overfitting
-python -m src.run_overfitting
+python -m src.compare_models
 python -m src.cv_baseline
 ```
 
@@ -228,7 +231,7 @@ variable (30 repeticiones). Cuanto más cae, más se apoya el modelo en ella.
  
 El modelo **clasifica, no predice el futuro**: dice si un perfil se parece al de
 pacientes que ya han tenido un ictus. Ver la lista completa en
-[Limitaciones](#limitaciones).
+[Limitaciones](#limitaciones-1).
 
 ## API de predicción (FastAPI)
 
@@ -347,6 +350,8 @@ El modelo se copia en la imagen al construirla: si cambia `modelos/`, hay que re
 Está desplegada en el plan gratuito de Render, que se duerme tras 15 minutos
 sin uso: la primera petición puede tardar un minuto o más.
 
+El historial de predicciones no se conserva en la demo: se borra cada vez que el servicio se duerme, se reinicia o se vuelve a desplegar. Es una demo pública que guarda lo que se envía: no introduzcas datos de pacientes reales.
+
 ## App web (Streamlit)
 
 Formulario en 3 pasos que llama a la API y muestra el resultado con un medidor:
@@ -376,7 +381,7 @@ un diagnóstico médico.
   al de quienes ya han tenido un ictus, no su riesgo de sufrir uno más adelante.
 - **Pocos positivos:** 248 en total y unos 37 en validación, así que las métricas
   varían mucho según el split.
-- **Muchas falsas alarmas:** en los experimentos, la precisión ronda el 0.12.
+- **Muchas falsas alarmas:** la precisión es baja, 0.127 en validación y 0.147 en test.
 - **Pacientes jóvenes:** hay unos 8 casos de ictus en menores de 40 años, por lo
   que sus predicciones son poco fiables.
 - **Dataset ya filtrado** respecto al original de Kaggle, sin información sobre
