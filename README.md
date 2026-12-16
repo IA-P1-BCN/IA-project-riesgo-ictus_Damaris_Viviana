@@ -65,6 +65,8 @@ python -m src.train_baseline
 python -m src.train_imbalance
 python -m src.train_nn
 python -m src.run_overfitting
+python -m src.run_overfitting
+python -m src.cv_baseline
 ```
 
 ## Seguimiento de experimentos (MLflow)
@@ -110,7 +112,14 @@ Con el umbral ajustado en validación (recall ≥ 0.80) y 37 casos de ictus:
 |---|---|---|---|---|---|---|
 | Dummy (referencia) | – | – | – | – | 0.51 | 0.05 |
 | Regresión logística (`balanced`) | 0.447 | 0.838 | 0.127 | 0.221 | 0.821 | 0.163 |
+| Regresión logística (`balanced`), CV 5 folds | 0.5 | 0.806 ± 0.070 | 0.137 ± 0.005 | 0.234 ± 0.011 | 0.835 ± 0.014 | 0.194 ± 0.008 |
 | Red densa, dropout 0.5 | 0.49997 | 0.811 | 0.120 | 0.209 | 0.818 | 0.216 |
+
+La fila de validación cruzada (#19) usa `StratifiedKFold` de 5 folds sobre
+train + val y umbral 0.5, porque el ajustado se eligió en val. La ROC-AUC es
+estable (± 0.014) y el recall es lo que más varía entre folds (± 0.070). La
+PR-AUC media (0.194) es más alta que la de una sola validación, así que la
+ventaja de la red en esa métrica es menor de lo que parecía.
 
 **Conclusión:** los dos modelos rinden prácticamente igual. La regresión logística
 es ligeramente mejor donde importa, con el umbral de trabajo: detecta 31 de 37
