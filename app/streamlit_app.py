@@ -5,6 +5,7 @@ Formulario en 3 pasos que llama a la API y muestra el resultado.
 Uso, desde la raíz del repo (con la API en marcha):
     streamlit run app/streamlit_app.py
 """
+
 import math
 import os
 
@@ -18,8 +19,8 @@ API_URL = os.getenv("API_URL", "http://127.0.0.1:8000")
 TIMEOUT_SEGUNDOS = 90
 
 # Colores del medidor (los mismos del tema de .streamlit/config.toml)
-COLOR_BAJO = "#5cc8d0"   # turquesa: por debajo del umbral
-COLOR_ALTO = "#ff8a65"   # coral: por encima del umbral
+COLOR_BAJO = "#5cc8d0"  # turquesa: por debajo del umbral
+COLOR_ALTO = "#ff8a65"  # coral: por encima del umbral
 COLOR_AGUJA = "#eef3f7"
 
 # Nombres de los pasos, en orden. La posición en la lista es el número de paso.
@@ -85,6 +86,7 @@ def ir_siguiente() -> None:
     """Avanza un paso."""
     st.session_state.paso += 1
 
+
 def reiniciar() -> None:
     """Vuelve al paso 1 con el formulario vacío (callback del botón "Empezar de nuevo")."""
     st.session_state.paso = 0
@@ -93,6 +95,7 @@ def reiniciar() -> None:
     # todavía no se han pintado en esta ejecución.
     for campo, valor in VALORES_INICIALES.items():
         st.session_state[campo] = valor
+
 
 def pintar_sobre_ti() -> None:
     """Paso 1: datos personales."""
@@ -193,8 +196,6 @@ def pedir_prediccion(datos: dict) -> dict:
     )  # {"probability", "prediction", "threshold", "model_version"}
 
 
-# Paso 5 (#15): pega estas 3 funciones en app/streamlit_app.py, justo ANTES de PINTAR_PASO = [...]
-
 def punto_en_arco(valor: float, radio: float) -> tuple[float, float]:
     """Convierte un valor 0-1 en un punto (x, y) del semicírculo.
 
@@ -209,11 +210,11 @@ def punto_en_arco(valor: float, radio: float) -> tuple[float, float]:
 
 def svg_medidor(probabilidad: float, umbral: float) -> str:
     """Dibuja el medidor: arco turquesa hasta el umbral, coral después, y la aguja."""
-    ux, uy = punto_en_arco(umbral, 120)          # donde cambia de color el arco
-    ax, ay = punto_en_arco(probabilidad, 100)    # punta de la aguja (algo más corta)
+    ux, uy = punto_en_arco(umbral, 120)  # donde cambia de color el arco
+    ax, ay = punto_en_arco(probabilidad, 100)  # punta de la aguja (algo más corta)
     return f"""
 <svg viewBox="0 0 300 175" width="300" role="img"
-     aria-label="Medidor de riesgo: puntuación {probabilidad:.2f}, umbral {umbral}">
+     aria-label="Medidor de riesgo: puntuación {probabilidad:.2f}, umbral {umbral:.3f}">
   <!-- "A 120 120 0 0 1" = arco de radio 120 en sentido horario -->
   <path d="M30 150 A120 120 0 0 1 {ux} {uy}" fill="none" stroke="{COLOR_BAJO}" stroke-width="26"/>
   <path d="M{ux} {uy} A120 120 0 0 1 270 150" fill="none" stroke="{COLOR_ALTO}" stroke-width="26"/>
@@ -233,20 +234,39 @@ def mostrar_resultado(resultado: dict) -> None:
     with st.container(border=True):
         col_medidor, col_texto = st.columns([1, 1.3], vertical_alignment="center")
         with col_medidor:
-            st.image(svg_medidor(probabilidad, umbral))  # st.image también acepta un SVG en texto
+            st.image(
+                svg_medidor(probabilidad, umbral)
+            )  # st.image también acepta un SVG en texto
         with col_texto:
             if riesgo_alto:
                 st.markdown("### :orange[Riesgo alto]")
-                st.write("Su perfil se parece al de personas que han tenido un ictus. "
-                         "Conviene revisar los factores de riesgo con un profesional sanitario.")
+                st.write(
+                    "Su perfil se parece al de personas que han tenido un ictus. "
+                    "Conviene revisar los factores de riesgo con un profesional sanitario."
+                )
             else:
                 st.markdown("### :blue[Riesgo bajo]")
-                st.write("Su perfil no se parece al de las personas que han tenido un ictus "
-                         "en nuestros datos. Aun así, cuidar la salud siempre suma.")
+                st.write(
+                    "Su perfil no se parece al de las personas que han tenido un ictus "
+                    "en nuestros datos. Aun así, cuidar la salud siempre suma."
+                )
+            # Diferencia con el umbral: positiva = por encima, negativa = por debajo
+            distancia = probabilidad - umbral
             # La probabilidad no está calibrada: la mostramos como puntuación, nunca como %
-            st.caption(f"Puntuación {probabilidad:.2f} · umbral {umbral} · "
-                       f"modelo {resultado['model_version']}")
-    st.info("Esto no es un diagnóstico médico. Ante cualquier síntoma o duda, consulta a un profesional.")
+            st.metric(
+                "Puntuación (de 0 a 1)",
+                f"{probabilidad:.2f}",
+                delta=f"{distancia:+.2f} respecto al umbral",
+                delta_color="inverse",  # subir el riesgo es "malo": en rojo; bajar, en verde
+                help="Ordena a los pacientes por riesgo. No es un porcentaje de probabilidad.",
+            )
+            st.caption(
+                f"Umbral del modelo: {umbral:.3f} · modelo {resultado['model_version']}"
+            )
+
+    st.info(
+        "Esto no es un diagnóstico médico. Ante cualquier síntoma o duda, consulta a un profesional."
+    )
 
 
 # Una función por paso, en el mismo orden que PASOS
