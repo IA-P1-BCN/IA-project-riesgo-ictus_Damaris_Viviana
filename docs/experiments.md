@@ -223,3 +223,20 @@ modelo final (red o regresión logística, #10) se hace en la #13.
 - Los runs de cada autora se lanzaron en su ordenador; aun con la misma semilla,
   los resultados de Keras pueden variar un poco de una máquina a otra.
 - El umbral se elige y se mide en val, así que las métricas ajustadas son optimistas.
+
+## Modelo final (#13) — runs `logreg-class-weight` y `final-test`
+
+**Elegido:** regresión logística `balanced` (run `logreg-class-weight`, #8), umbral
+0.447 fijado en validación. Publicada con
+`python -m src.export_model --run-id 7877d68c746d4ecb8885a085d2780ec4 --version logreg-balanced-v1`.
+
+**Por qué:** en la #10 empata con la red y detecta un ictus más con el umbral de
+trabajo; la #12 no encontró una configuración de red claramente mejor. A igualdad,
+gana el modelo más simple e interpretable.
+
+**Test (una sola vez, `python -m src.evaluate_final`):** recall 0.892, precision
+0.147, F1 0.253, ROC-AUC 0.840, PR-AUC 0.173. Detecta 33 de 37 ictus con 191
+falsas alarmas. Gap train − test: ROC-AUC 0.011, PR-AUC 0.035 (sin aviso de overfitting).
+
+**Limitaciones:** con 37 positivos en test, el intervalo de error es amplio; el
+umbral se eligió en una validación de 37 positivos; una sola partición de datos.
