@@ -381,7 +381,7 @@ un diagnóstico médico.
   al de quienes ya han tenido un ictus, no su riesgo de sufrir uno más adelante.
 - **Pocos positivos:** 248 en total y unos 37 en validación, así que las métricas
   varían mucho según el split.
-- **Muchas falsas alarmas:** en los experimentos, la precisión ronda el 0.12.
+- **Muchas falsas alarmas:** la precisión es baja, 0.127 en validación y 0.147 en test.
 - **Pacientes jóvenes:** hay unos 8 casos de ictus en menores de 40 años, por lo
   que sus predicciones son poco fiables.
 - **Dataset ya filtrado** respecto al original de Kaggle, sin información sobre
