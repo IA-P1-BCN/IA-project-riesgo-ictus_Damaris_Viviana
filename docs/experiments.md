@@ -145,3 +145,32 @@ Con 3 semillas, su PR-AUC en val empata con la de dropout 0.3 (diferencia de
   de PR-AUC de 8,6 puntos con un gap de ROC-AUC normal; no se interpreta como
   efecto de la capacidad).
 - 3 semillas dan una idea del ruido, no un intervalo de confianza.
+
+## Comparativa final: baseline frente a red (#10) — runs `compare-logreg-balanced` y `compare-dense-nn`
+
+**Configuración**
+- Mismo split, mismo preprocesado (`StandardScaler`, sin log) ajustado solo con train
+- Regresión logística con `class_weight="balanced"` (elegida en la #8)
+- Red densa con dropout 0.5 y early stopping (elegida en la #9), semilla 42
+- Cada modelo con dos umbrales: 0.5 y el ajustado en val para recall ≥ 0.80
+- Script: `python -m src.compare_models`
+
+**Resultados en validación**
+
+| Modelo | Umbral | Recall | Precision | F1 | ROC-AUC | PR-AUC |
+|---|---|---|---|---|---|---|
+| Regresión logística (balanced) | 0.500 | 0.730 | 0.127 | 0.216 | 0.821 | 0.163 |
+| **Regresión logística (balanced)** | **0.447** | **0.838** | **0.127** | **0.221** | **0.821** | **0.163** |
+| Red densa (dropout 0.5) | 0.500 | 0.784 | 0.116 | 0.203 | 0.818 | 0.216 |
+| Red densa (dropout 0.5) | 0.49997 | 0.811 | 0.120 | 0.209 | 0.818 | 0.216 |
+
+**Conclusión: rendimiento prácticamente empatado; la regresión logística es ligeramente mejor en la práctica**
+- Con el umbral ajustado, que es como se usaría el modelo, la logística detecta 31 de 37 ictus frente a 30 de la red, con algo más de precisión y mejor F1.
+- La ROC-AUC es la misma (0.82): los dos modelos distinguen igual de bien pacientes con y sin ictus.
+- La red solo gana en PR-AUC (0.216 frente a 0.163), que mide cómo ordena los casos, no cómo decide. Además, con 3 semillas baja a 0.204 ± 0.011, y su val se usó para el early stopping: es un valor optimista.
+- A igualdad de rendimiento, la logística es preferible: más simple, interpretable (coeficientes por variable), más rápida de entrenar y sin usar val para entrenar.
+- La elección del modelo final y su evaluación en test se hacen en la #13.
+
+**Limitaciones**
+- Con ~37 positivos en val, la diferencia de recall entre los dos modelos es de un solo ictus (2,7 puntos): está dentro del ruido.
+- Los umbrales se eligen y se miden en val, así que todas las métricas ajustadas son optimistas.
