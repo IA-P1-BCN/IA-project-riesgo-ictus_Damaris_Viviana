@@ -274,6 +274,9 @@ La respuesta incluye:
 `bmi` y `avg_glucose_level` son opcionales: si faltan, se imputan. Cualquier otro
 dato que falte o no sea válido devuelve un error 422 que indica el campo.
 
+- **Base de datos** (`test_database.py`): creación de la tabla, guardado de
+  predicciones y ruta configurable.
+
 ### Historial de predicciones
 
 Cada predicción se guarda en SQLite (`data/predictions.db`, fuera de git).
