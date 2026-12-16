@@ -8,6 +8,7 @@ overfitting (#9). El test se reserva para el modelo final (#13).
 """
 
 from dataclasses import asdict
+from typing import Literal
 
 import keras
 import matplotlib.pyplot as plt
@@ -19,6 +20,7 @@ from sklearn.utils.class_weight import compute_class_weight
 
 from src.config import DEFAULT_THRESHOLD, RANDOM_STATE
 from src.data import load_raw_data
+from src.evaluation import find_threshold_for_recall
 from src.model_nn import NNConfig, build_callbacks, build_dense_model, to_model_input
 from src.preprocesado import ScalerName, build_preprocessor, split_data
 from src.tracking import (
@@ -31,6 +33,11 @@ SCALER: ScalerName = "standard"
 LOG_COLS: tuple[str, ...] = ()
 # Métricas de Keras que se dibujan en las curvas de aprendizaje (train frente a val).
 CURVE_METRICS: tuple[str, ...] = ("loss", "pr_auc")
+# Cómo pesar las clases en fit() (#12):
+# - "balanced": inversamente proporcional a la frecuencia (lo de siempre)
+# - "soft": la mitad del peso balanced para los positivos
+# - "none": sin pesos, todas las filas cuentan igual
+ClassWeightMode = Literal["balanced", "soft", "none"]
 
 
 def balanced_class_weights(y: pd.Series) -> dict[int, float]:
@@ -44,6 +51,17 @@ def balanced_class_weights(y: pd.Series) -> dict[int, float]:
     weights = compute_class_weight("balanced", classes=classes, y=y)
     # Claves int y valores float nativos: Keras (y luego MLflow) los aceptan sin problemas.
     return {int(c): float(w) for c, w in zip(classes, weights)}
+
+
+def class_weights_for(y: pd.Series, mode: ClassWeightMode) -> dict[int, float] | None:
+    """Pesos de clase según el modo elegido. None = Keras no pondera."""
+    if mode == "none":
+        return None
+    weights = balanced_class_weights(y)  # reutilizamos (DRY)
+    if mode == "soft":
+        # Fallar un ictus penaliza la mitad que con balanced (~5 en vez de ~10)
+        weights[1] = weights[1] / 2
+    return weights
 
 
 def best_epoch(history: keras.callbacks.History, config: NNConfig) -> int:
@@ -128,7 +146,7 @@ def train_model(
         y_train: np.ndarray,
         X_val: np.ndarray,
         y_val: np.ndarray,
-        class_weight: dict[int, float],
+        class_weight: dict[int, float] | None,
         config: NNConfig = NNConfig(),
 ) -> tuple[keras.Model, keras.callbacks.History]:
     """Construye y entrena la red. Val se usa solo para el early stopping."""
@@ -149,6 +167,7 @@ def main(
         config: NNConfig = NNConfig(),
         extra_tags: dict[str, str] | None = None,
         seed: int = RANDOM_STATE,
+        class_weight_mode: ClassWeightMode = "balanced",
 ) -> dict[str, float]:
     """Entrena, evalúa en train y val, y registra todo en un run de MLflow.
 
@@ -176,7 +195,7 @@ def main(
     y_train = splits.y_train.to_numpy(dtype="float32")
     y_val = splits.y_val.to_numpy(dtype="float32")
 
-    class_weight = balanced_class_weights(splits.y_train)
+    class_weight = class_weights_for(splits.y_train, class_weight_mode)
 
     # El entrenamiento va DENTRO del run: si algo falla, el run queda
     # marcado como FAILED en la UI en vez de desaparecer.
@@ -187,7 +206,8 @@ def main(
             "scaler": SCALER,
             "log_cols": list(LOG_COLS),
             "seed": seed,
-            **{f"class_weight_{cls}": round(w, 3) for cls, w in class_weight.items()},
+            "class_weight_mode": class_weight_mode,
+            **{f"class_weight_{cls}": round(w, 3) for cls, w in (class_weight or {}).items()},
         })
 
         model, history = train_model(X_train, y_train, X_val, y_val, class_weight, config)
@@ -208,6 +228,9 @@ def main(
         y_val_proba = model.predict(X_val, verbose=0).ravel()
         train_metrics = log_evaluation("train", y_train, y_train_proba, DEFAULT_THRESHOLD)
         val_metrics = log_evaluation("val", y_val, y_val_proba, DEFAULT_THRESHOLD)
+        # Umbral ajustado en val para recall >= TARGET_RECALL (#8), como en la #10
+        tuned_threshold = find_threshold_for_recall(y_val, y_val_proba)
+        tuned_metrics = log_evaluation("val_tuned", y_val, y_val_proba, tuned_threshold)
         gap = log_overfitting_gap(train_metrics, val_metrics)
 
         # Firma explícita: (-1, 16) float32 → (-1, 1) float32. El -1 es el tamaño
@@ -229,6 +252,8 @@ def main(
         **{f"val_{name}": value for name, value in val_metrics.items()},
         **{f"gap_{name}": value for name, value in gap.items()},
         "evaluated_epoch": evaluated,
+        **{f"val_tuned_{name}": value for name, value in tuned_metrics.items()},
+        "tuned_threshold": tuned_threshold,
     }
 
 

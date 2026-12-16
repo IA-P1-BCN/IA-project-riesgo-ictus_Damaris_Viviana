@@ -174,3 +174,52 @@ Con 3 semillas, su PR-AUC en val empata con la de dropout 0.3 (diferencia de
 **Limitaciones**
 - Con ~37 positivos en val, la diferencia de recall entre los dos modelos es de un solo ictus (2,7 puntos): está dentro del ruido.
 - Los umbrales se eligen y se miden en val, así que todas las métricas ajustadas son optimistas.
+
+## Búsqueda de hiperparámetros (#12) — runs `exp12-*`
+
+**Configuración**
+- Red de la #9 como referencia: capas 16-8, dropout 0.5, lr 1e-3, pesos `balanced`, early stopping
+- Cada run cambia **una sola cosa** respecto a la referencia
+- Mismo split y preprocesado que en #6–#10; semilla 42
+- En todos los runs se registra el umbral 0.5 y el ajustado en val para recall ≥ 0.80 (`val_tuned_*`)
+- Script: `python -m src.run_experiments --author <viviana|damaris>`
+- Runs repartidos entre las dos (tag `author` en MLflow)
+
+**Resultados en validación (umbral ajustado)**
+
+| Run | Autora | Qué cambia | PR-AUC | Recall | Precision | F1 |
+|---|---|---|---|---|---|---|
+| **referencia (#9)** | Viviana | — | **0.216** | 0.811 | 0.120 | 0.209 |
+| pesos suaves | Viviana | peso de positivos a la mitad | 0.212 | 0.892 | 0.119 | 0.210 |
+| lr 3e-4 | Viviana | learning rate | 0.198 | 0.838 | 0.115 | 0.202 |
+| lr 3e-3 | Viviana | learning rate | 0.193 | 0.838 | 0.123 | 0.215 |
+| dropout 0.3 | Damaris | dropout | 0.189 | 0.838 | 0.114 | 0.201 |
+| red 32-16 | Damaris | arquitectura | 0.181 | 0.811 | 0.122 | 0.213 |
+| red 8 | Damaris | arquitectura | 0.171 | 0.838 | 0.135 | 0.233 |
+| sin pesos de clase | Viviana | pesos de clase | 0.157 | 0.811 | 0.129 | 0.222 |
+
+Capturas de MLflow: [Viviana](figures/mlflow_runs_12_viviana.png) · [Damaris](figures/mlflow_runs_12_damaris.png)
+
+**Conclusiones**
+- **Ninguna variación mejora claramente a la referencia.** Tiene la mejor PR-AUC y
+  las demás quedan a menos de 3 puntos, salvo las dos últimas.
+- **Quitar los pesos de clase es lo que más empeora** (PR-AUC −6 puntos): con un 5 %
+  de positivos, la red necesita que fallar un ictus penalice más. Confirma la #8.
+- **Cambiar el learning rate, el dropout o la arquitectura no aporta**: la PR-AUC baja
+  entre 2 y 4.5 puntos.
+- **Los pesos suaves son prometedores**: misma PR-AUC que la referencia y detectan
+  33 de 37 ictus (3 más) con la misma precisión. Con una sola semilla no basta
+  para elegirlos.
+- Con el umbral ajustado, todas las F1 están entre 0.20 y 0.23: la diferencia la
+  marca la señal de los datos, no los hiperparámetros (igual que en la #9).
+
+**Decisión**: se mantiene la configuración de la #9 para la red. La elección del
+modelo final (red o regresión logística, #10) se hace en la #13.
+
+**Limitaciones**
+- Con ~37 positivos en val, un ictus son 2,7 puntos de recall; en la #9 la PR-AUC
+  varió ±0.011 solo por cambiar la semilla. Diferencias menores de ~2 puntos son ruido.
+- Una sola semilla por run.
+- Los runs de cada autora se lanzaron en su ordenador; aun con la misma semilla,
+  los resultados de Keras pueden variar un poco de una máquina a otra.
+- El umbral se elige y se mide en val, así que las métricas ajustadas son optimistas.
