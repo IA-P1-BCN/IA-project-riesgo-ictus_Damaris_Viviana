@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
+from api.database import get_db_path, init_db
 from api.main import app, get_predictor
 from src.predictor import ModelMetadata, StrokePredictor
 
@@ -19,12 +20,28 @@ class FakePredictor(StrokePredictor):
 
 
 @pytest.fixture
+def db_path(tmp_path):
+    """Base de datos vacía en una carpeta temporal que pytest borra al acabar."""
+    path = tmp_path / "predictions.db"
+    init_db(path)
+    return path
+
+
+@pytest.fixture
+def client(db_path):  # antes: def client():
+    ...  # (lo de dentro igual, más esta línea después de la del predictor:)
+    app.dependency_overrides[get_db_path] = lambda: db_path
+
+
+@pytest.fixture
 def client():
     """Cliente con el predictor falso.
 
     Sin `with`, TestClient no ejecuta el lifespan: no se carga el modelo real.
     """
-    metadata = ModelMetadata(model_type="dense_nn", threshold=FAKE_THRESHOLD, version="test")
+    metadata = ModelMetadata(
+        model_type="dense_nn", threshold=FAKE_THRESHOLD, version="test"
+    )
     fake = FakePredictor(preprocessor=None, model=None, metadata=metadata)
     app.dependency_overrides[get_predictor] = lambda: fake
     yield TestClient(app)
@@ -36,7 +53,9 @@ def test_health(client):
 
     assert response.status_code == 200
     assert response.json() == {
-        "status": "ok", "model_type": "dense_nn", "model_version": "test",
+        "status": "ok",
+        "model_type": "dense_nn",
+        "model_version": "test",
     }
 
 
@@ -62,15 +81,20 @@ def test_invalid_patient_returns_clear_error(client, patient_payload):
     assert "Female" in error["msg"]
 
 
-@pytest.mark.parametrize("missing", [
-    {},
-    {"bmi": None, "avg_glucose_level": None},
-])
-def test_published_model_answers(patient_payload, missing):
+@pytest.mark.parametrize(
+    "missing",
+    [
+        {},
+        {"bmi": None, "avg_glucose_level": None},
+    ],
+)
+def test_published_model_answers(patient_payload, missing, monkeypatch, tmp_path):
     """De extremo a extremo con el modelo real de modelos/.
 
     Solo comprueba el contrato, así que sigue valiendo con el modelo final (#13).
     """
+    # monkeypatch cambia la variable solo durante este test
+    monkeypatch.setenv("PREDICTIONS_DB_PATH", str(tmp_path / "predictions.db"))
     with TestClient(app) as real_client:  # con `with` sí se ejecuta el lifespan
         response = real_client.post("/predict", json={**patient_payload, **missing})
 
@@ -86,13 +110,19 @@ def test_empty_request_lists_missing_fields(client):
 
     assert response.status_code == 422
     # Nos quedamos con el nombre del campo de cada error de tipo "missing"
-    missing = {error["loc"][-1] for error in response.json()["detail"] if error["type"] == "missing"}
+    missing = {
+        error["loc"][-1]
+        for error in response.json()["detail"]
+        if error["type"] == "missing"
+    }
     assert {"age", "gender", "smoking_status"} <= missing  # <= : "está contenido en"
 
 
 def test_wrong_type_returns_422(client, patient_payload):
     """Texto donde va un número: se rechaza antes de llegar al modelo."""
-    response = client.post("/predict", json={**patient_payload, "age": "sesenta y siete"})
+    response = client.post(
+        "/predict", json={**patient_payload, "age": "sesenta y siete"}
+    )
 
     assert response.status_code == 422
     assert response.json()["detail"][0]["loc"] == ["body", "age"]
