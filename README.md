@@ -74,7 +74,7 @@ python -m src.train_baseline
 python -m src.train_imbalance
 python -m src.train_nn
 python -m src.run_overfitting
-python -m src.run_overfitting
+python -m src.compare_models
 python -m src.cv_baseline
 ```
 
