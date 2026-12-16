@@ -347,7 +347,7 @@ El modelo se copia en la imagen al construirla: si cambia `modelos/`, hay que re
 Está desplegada en el plan gratuito de Render, que se duerme tras 15 minutos
 sin uso: la primera petición puede tardar un minuto o más.
 
-> **Nota:** en la demo de Render (plan gratuito) el historial de predicciones se borra cada vez que el servicio se reinicia, se duerme o se vuelve a desplegar. Para conservarlo haría falta una base de datos externa, como PostgreSQL, o un disco persistente de pago.
+El historial de predicciones no se conserva en la demo: se borra cada vez que el servicio se duerme, se reinicia o se vuelve a desplegar. Es una demo pública que guarda lo que se envía: no introduzcas datos de pacientes reales.
 
 ## App web (Streamlit)
 
