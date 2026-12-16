@@ -41,6 +41,7 @@ Qué cubren:
 
 ```text
 api/         API con FastAPI
+app/         app web con Streamlit
 data/        dataset (fuera de git)
 docs/        diccionario de datos, experimentos y base de datos
 modelos/     modelo publicado, preprocesador y umbral
