@@ -78,3 +78,21 @@ def test_published_model_answers(patient_payload, missing):
     body = response.json()
     assert 0 <= body["probability"] <= 1
     assert body["prediction"] == int(body["probability"] >= body["threshold"])
+
+
+def test_empty_request_lists_missing_fields(client):
+    """Una petición vacía da 422 y dice qué campos obligatorios faltan."""
+    response = client.post("/predict", json={})
+
+    assert response.status_code == 422
+    # Nos quedamos con el nombre del campo de cada error de tipo "missing"
+    missing = {error["loc"][-1] for error in response.json()["detail"] if error["type"] == "missing"}
+    assert {"age", "gender", "smoking_status"} <= missing  # <= : "está contenido en"
+
+
+def test_wrong_type_returns_422(client, patient_payload):
+    """Texto donde va un número: se rechaza antes de llegar al modelo."""
+    response = client.post("/predict", json={**patient_payload, "age": "sesenta y siete"})
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["body", "age"]
