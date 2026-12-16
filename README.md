@@ -192,10 +192,6 @@ La respuesta incluye:
 `bmi` y `avg_glucose_level` son opcionales: si faltan, se imputan. Cualquier otro
 dato que falte o no sea válido devuelve un error 422 que indica el campo.
 
-## App web (Streamlit)
-
-_Pendiente: cómo lanzarla y captura de pantalla._
-
 ### Publicar otro modelo
 
 Exporta a `modelos/` un run de tu MLflow local, con su preprocesador y su umbral
@@ -250,6 +246,29 @@ El modelo se copia en la imagen al construirla: si cambia `modelos/`, hay que re
 
 Está desplegada en el plan gratuito de Render, que se duerme tras 15 minutos
 sin uso: la primera petición puede tardar un minuto o más.
+
+## App web (Streamlit)
+
+Formulario en 3 pasos que llama a la API y muestra el resultado con un medidor:
+la aguja en la zona coral indica riesgo alto (por encima del umbral del modelo).
+
+Con la API en marcha (ver arriba), en otra terminal:
+
+```fish
+streamlit run app/streamlit_app.py
+```
+
+Se abre en http://localhost:8501. Para usar la API desplegada en Render:
+
+```fish
+env API_URL=https://riesgo-ictus-api.onrender.com streamlit run app/streamlit_app.py
+```
+
+![App de riesgo de ictus](docs/figures/app_streamlit.png)
+
+Si la API no responde, la app muestra un aviso en vez de fallar. La puntuación
+no es un porcentaje (el modelo no está calibrado) y la app recuerda que no es
+un diagnóstico médico.
 
 ## Limitaciones
 
